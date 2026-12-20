@@ -12,7 +12,7 @@ The boxes to tick are still in the two checklists, [A: Backend](checklist-a-be.m
 
 - **`bookstore-web` is ahead.** The storefront's read side is built and runs on a stand-in API inside the app (`bookstore-web/lib/mock-api`). Its contract is written down in `bookstore-web/docs/api.md`: 16 `GET /store/*` endpoints and a signed refresh webhook. Checkout is disabled, and there are no accounts and no admin.
 - **`bookstore-api` is the NestJS 12 scaffold**, one commit: a hello-world controller, Observe wired in, the guide and the two build checklists.
-- **Neither repo has CI or tests in the repo.** The web's regression checks are Puppeteer scripts in a temp folder outside the repo (a Claude Code scratchpad on the development machine) that a cleanup can delete.
+- **Neither repo has CI or tests in the repo.** The web's regression checks are Puppeteer scripts in `probe-scripts`, a folder beside the two repos with no version control; its `README.md` says how to run them.
 - **The web checklist describes a different app** from the one built (shadcn storefront, `[locale]`, `/books/[slug]`). The guide's section 4 was brought in line with the site on 2026-12-19; checklist B's phases 0 and 1 were not. This plan follows the web as built and treats `bookstore-web/docs/api.md` as the read contract.
 
 ## Assumed answers to the open decisions
@@ -57,7 +57,7 @@ The numbers refer to the guide's [open decisions](guide.md#7-open-decisions) and
   - Drizzle with migrations as a separate command, two database roles, the retrying transaction helper, constraint errors mapped to 409, Testcontainers.
   - `/v1` route groups, `problem+json` errors, cursor pagination and `filter[…]` helpers that match the web's `meta.nextCursor` and `meta.limit`, OpenAPI 3.0 output.
   - GitHub Actions: lint, typecheck, dependency-cruiser, tests, migration check, OpenAPI artifact with `oasdiff`; one Dockerfile for API and worker.
-- **Web (2 days):** GitHub Actions (lint, typecheck, build). Playwright in the repo, with the checks ported from the temp folder: the 16-step flow, the contract test, the scroll and section-address checks.
+- **Web (2 days):** GitHub Actions (lint, typecheck, build). Playwright in the repo, with the checks ported from `probe-scripts`: the 16-step flow, the contract test, the scroll and section-address checks.
 - **Done when:** a pull request on either repo runs CI green, and `/health/ready` passes under `docker compose`.
 - **Checklist:** [A phase 0](checklist-a-be.md#phase-0-foundations-2-weeks) except Identity; [B phase 0](checklist-b-fe.md#phase-0-foundations-2-weeks) CI.
 
