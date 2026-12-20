@@ -6,14 +6,16 @@ Use this to build `bookstore-api` from [guide.md](guide.md), one roadmap phase a
 
 | Playbook section | File in the kit | How it loads |
 | --- | --- | --- |
-| Session rules | `CLAUDE.md` (loads `AGENTS.md`), plus `/pair-session` | Every session / on command |
+| Session rules | `CLAUDE.md`, from the kit's `api/` folder (it loads `AGENTS.md`), plus `/pair-session` | Every session / on command |
+| Conventions for each area | `.claude/rules/`: `architecture.md`, `contracts.md`, `api.md`, `testing.md` | `architecture.md` every session; the others when Claude reads or edits a matching file |
 | Spec for the current step | `SESSION.md`, kept out of git | Read by every workflow skill |
 | Repo map + diagnosis | `/repo-map`, `/diagnose` | On command; edit tools removed for that turn |
 | Failing test, or a baseline for performance work | `/repro-test`, `/baseline` | On command |
 | Implementation | `/implement` | On command; uses your current effort |
+| A whole module, one phase at a time | `/scaffold-feature` | On command |
 | Verify + mutation check + edge cases | `/verify` | On command |
 | Nest recipes: endpoints, data, auth, production setup, tests | `nestjs`, `nestjs-feature`, `nestjs-data`, `nestjs-auth`, `nestjs-production`, `nestjs-testing` in `.claude/skills/` | Automatic when relevant |
-| Idempotent endpoints, webhooks, rate limits, error mapping | `slice-patterns` skill | Automatic when relevant |
+| Idempotent endpoints, webhooks, the outbox, rate limits, error mapping | `slice-patterns` skill | Automatic when relevant |
 | Races, N+1 queries, missing indexes | `optimize-patterns` skill | Automatic when relevant |
 | Debug a bug | `/debug` | On command or automatic |
 | Diff review | `diff-reviewer` subagent (Opus, read-only) | Ask for it by name, or automatic |
@@ -76,6 +78,7 @@ Decisions (write each answer into the guide's section 7):
 Kit and toolchain:
 - [ ] Node 24.9 or later (Jest needs it to load Nest 12's ESM-only packages). `npm install`, then run `npm test` and `npm run test:e2e` once and note anything already red
 - [ ] Nest skills current: `npx @nestjs/skills add --agent claude`
+- [ ] Kit copied into the repo and committed: `CLAUDE.md`, `.claude/rules/`, `.claude/skills/` and `.claude/agents/` (the commands are in `claude-kit/README.md`, and [section 8 of the guide](guide.md#8-how-the-work-is-done-the-claude-kit) says what each file is for)
 - [ ] Kit skills on in `/skills`, and Claude lists `diff-reviewer` when asked which subagents it can use
 - [ ] Agreed with the web side ([B: Before you start](checklist-b-fe.md#before-you-start)):
   - where the OpenAPI spec is published;

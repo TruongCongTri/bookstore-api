@@ -2,6 +2,8 @@
 
 Versions, package behaviour and the project's own conventions (`AGENTS.md`) were last checked against npm, the official docs and the shipped package code on 2026-12-03.
 
+This guide says what is built. How each step gets built (the session rules, the conventions for each area, the loop of commands and the reviewer) is the Claude kit in `claude-kit/`, beside the two repos: section 8 maps this guide onto it. On 2026-12-19, section 4 was brought in line with the storefront as built, and section 8 was added.
+
 ## 1. Key stack decisions
 
 | Area | Choice | Why |
@@ -14,11 +16,13 @@ Versions, package behaviour and the project's own conventions (`AGENTS.md`) were
 | Search | Meilisearch, behind a `SearchPort` interface | Handles typos and filters on author, format, language and price well. You can swap in OpenSearch later. |
 | Payments | `PaymentProvider` adapters (Stripe, Opn, 2C2P/PromptPay, etc.) | Hosted card fields keep you in the smallest PCI scope (SAQ A) |
 | Auth | First-party `@nestjs/authentication` (customers, staff SSO) and `@nestjs/authorization` (permissions) | Covers the token design under Security in section 3, with no third-party dependencies. |
-| Web | Next.js 16.5 App Router, React 19, Cache Components | Mostly cached catalog pages, with live price and stock streamed in |
-| UI | Tailwind + shadcn/ui, TanStack Query and Table, react-hook-form + zod | The data tables suit the admin screens |
-| API client | `openapi-typescript` + `openapi-fetch`, generated in CI | Typed end to end even though the repos are separate |
-| i18n | next-intl (for example Thai and English) | |
+| Web | Next.js 16.5 App Router, React 19, Cache Components | Catalog pages are prerendered and cached, and the API's webhook expires what an edit changed. As built, prices and stock are cached too, for at most five minutes. Streaming them in live is open decision 9. |
+| Storefront UI | Tailwind CSS 4 and the site's own components; Three.js, GSAP and Lenis for the 3D shelf and its motion | As built. The storefront is a designed experience, so it has no component library. |
+| Admin UI | Tailwind + shadcn/ui, TanStack Query and Table, react-hook-form + zod | The data tables suit the admin screens |
+| API client | `openapi-typescript` + `openapi-fetch`, generated in CI | Typed end to end even though the repos are separate. Until the spec is published, the storefront reads through its own server client (`lib/api/http.ts`) with types written by hand (`lib/api/contracts.ts`). The generated types replace that file. |
+| i18n | Vietnamese only as built. next-intl when a second language is added | The interface's words are already in one file (`lib/copy.ts`), and the shop's words come from the API. |
 | Observability | NestJS Observe (already wired into `src/app.module.ts` and `src/main.ts`), JSON logs from Nest's `ConsoleLogger` | Requests, jobs, errors, logs, and traces per class and method, with no manual spans. Logs stay plain JSON on stdout, so another backend can be added later. |
+| Working method | The Claude kit in `claude-kit/`: a `CLAUDE.md` and area rules for each repo, one loop for every step (diagnose, failing test or baseline, implement, verify), and a fresh-eyes reviewer | The conventions in this guide load by themselves in every session, so they don't have to be remembered or pasted. See section 8. |
 
 **Version notes.**
 - **Node.js:** Use 24 LTS, pinned in `engines`, `.nvmrc` and the Docker base image. Node 22 is already in maintenance and reaches end of life on 2027-04-30, around when this would launch, and Jest can only load Nest 12's ESM-only packages on Node 24.9 or later. Node 26 became the active LTS on 2026-10-28 (end of life 2029-04-30). Move to it before Node 24's end of life on 2028-04-30.
@@ -76,10 +80,11 @@ Build a **modular monolith**: one codebase and one Docker image, run as two proc
 - **Platform:** the outbox's own tables (messages, dead letters and the consumer inbox, created by `@nestjs/outbox`), `idempotency_keys`, `audit_logs` (partitioned by month)
 - **Conventions:**
   - UUIDv7 primary keys.
-  - Money stored as whole minor units (no floats) with an ISO 4217 currency code. How many minor units a currency has comes from the currency (2 for THB, 0 for JPY), never from a hard-coded 100. `pg` returns `bigint` columns as strings, so map money columns with Drizzle's `bigint({ mode: 'number' })`, which is exact below 2^53.
+  - Money stored as whole minor units (no floats) with an ISO 4217 currency code. How many minor units a currency has comes from the currency (0 for VND, which the storefront sells in; 2 for USD), never from a hard-coded 100. `pg` returns `bigint` columns as strings, so map money columns with Drizzle's `bigint({ mode: 'number' })`, which is exact below 2^53.
   - All timestamps as `timestamptz`.
   - A `version` column for optimistic locking when admins edit records.
   - The constraints the flows below rely on are part of the schema, not an optimisation. Each flow lists its own.
+  - Every filter and sort the API accepts is backed by an index, added in the same migration as the code that uses it.
 
 ### Flows that must be correct
 
@@ -330,12 +335,15 @@ Idempotency records, refresh tokens and outbox messages live in Postgres, not Re
 
 ### API conventions
 - REST under `/v1/store/*` (public storefront) and `/v1/admin/*` (staff). Each has its own guards and rate limits. Payment providers post to `/v1/webhooks/*`, where the signature is the authentication; it has its own rate limit and body-size limit.
-- Cursor pagination, plus consistent `filter[…]` and `sort` parameters.
-- Errors use RFC 9457 `problem+json` with machine-readable codes (Nest 12's `errorCode` option on `HttpException`).
+- One envelope for every answer: `{ "data": … }` for an item, and `{ "data": [ … ], "meta": { "nextCursor": …, "limit": … } }` for a page of a list.
+- Cursor pagination only, with `limit` from 1 to 100 (24 by default), plus consistent `filter[…]` and `sort` parameters taken from an allowlist. An unknown filter or sort is a 400, never ignored. The storefront already reads these shapes: `bookstore-web/docs/api.md` gives them field by field.
+- Lists return summaries, and a resource's detail has its own endpoint. An answer carries only the fields its readers use, and is compressed (gzip or brotli) on the way out.
+- Errors use RFC 9457 `problem+json` with machine-readable codes (Nest 12's `errorCode` option on `HttpException`). Each problem carries its `code` and the `requestId`, and a validation problem (400) lists the failing fields in `errors` (`[{ "field": …, "message": … }]`). Clients branch on `status` and `code`, never on the text.
 - `ETag`/`If-Match` on admin edits to catch conflicting changes: 428 when `If-Match` is missing, 412 when it's stale.
 - Every request that creates something with side effects (checkout, refunds, manual orders) takes an `Idempotency-Key`.
-- A request ID is passed through every call and log line.
-- The OpenAPI spec is published as a CI artifact. CI runs `oasdiff` and fails the build on breaking changes.
+- A request ID is passed through every call and log line. When the caller sends `X-Request-Id`, as the storefront does, that is the ID.
+- Every outbound call has a timeout, and retries only what is safe to repeat (429, 5xx and timeouts, with backoff and jitter), through a `@nestjs/resilience` policy.
+- The OpenAPI spec is published as a CI artifact. CI runs `oasdiff` and fails the build on breaking changes. Outside production, the spec is also browsable at `/docs`.
 
 ### Security
 - **Customers** (`@nestjs/authentication`):
@@ -385,8 +393,13 @@ bookstore-api/
 │     ├─ domain/         # entities, rules, events
 │     └─ infra/          # repositories and the module's own Drizzle tables
 ├─ drizzle/              # generated migrations, seed (10k-title fixture)
-└─ test/                 # integration (Testcontainers), e2e, flow proofs
+├─ test/                 # integration (Testcontainers), e2e, flow proofs
+├─ docs/                 # this guide, the two checklists, the sprint plan
+├─ AGENTS.md, CLAUDE.md  # session rules: CLAUDE.md loads AGENTS.md, then adds the kit's
+└─ .claude/              # the nestjs skills, and the kit's rules, skills and reviewer (section 8)
 ```
+
+Within a module, each layer has one job. Controllers do HTTP only: routes, status codes, validation and one use-case call. Use cases hold the rules. Repositories hold the queries. Mappers, beside the controllers, build the response DTOs, so a database row never crosses the HTTP boundary.
 
 ### Testing
 - **Unit tests:** the logic most likely to break silently, such as totals and promotion stacking, splitting discounts across lines, and the order state machine (every status × event pair).
@@ -395,8 +408,21 @@ bookstore-api/
 - **Flow proofs:** every test listed under "Flows that must be correct", including 100 parallel checkouts for 10 copies producing exactly 10 orders. They run in CI against real Postgres; mocks can't reproduce a race.
 - **Load tests:** k6 against catalog reads and a simulated book-launch rush.
 - Jest stays the test runner (the project already uses it). It needs Node 24.9 or later to load Nest 12's packages.
+- Tests are named after the behaviour they prove ("creates one order when five requests arrive with the same Idempotency-Key") and go through public surfaces: a use case or HTTP. A test is never edited to make it pass.
+- Coverage is at least 80% on `src/modules` and `src/common`.
+- Load tests have thresholds that fail the run, and three profiles: load (the expected traffic, held for 5 minutes), stress (stepping up until a threshold breaks, to find the limit) and peak (the book-launch rush: about 10 times the traffic within 10 seconds, with errors back under 1% within a minute and no copy oversold).
 
 ## 4. `bookstore-web` (Next.js)
+
+### As built
+The storefront exists and runs today. Its own `README.md` describes it, and `bookstore-web/docs/api.md` is the contract it reads. In short:
+- **What is there:** the home page (a scroll-driven tour of featured books, then the whole catalogue on a 3D shelf with search, filters and sorting), a page for every book, the shelves (`/tu-sach`), the blog (`/diem-sach`), four policy pages, and a cart kept in the browser.
+- **What is not:** sign-in, checkout, account pages, the admin, a second language, tests and CI. The rest of this section is the design for those, and the tables below mark what is still planned.
+- **Stack:** Next.js 16.5 with Cache Components, React 19, Tailwind CSS 4, Three.js, GSAP and Lenis. There is no `src/` folder and no component library.
+- **Data:** everything the shop shows is read from the API on the server, through one client (`lib/api/http.ts`: timeout, retries, request ID, envelope check) and one cached function per resource (`lib/data/*`). Browsers call only the site's own routes. Until `SANHO_API_URL` is set, a stand-in inside the app (`lib/mock-api`) answers the same contract.
+- **Freshness:** each answer is cached under a profile (`catalog`, `offers` or `settings`) and tags (`books`, `edition:{id}`, `offers`, `shelves`, `posts` and so on). The API's outbox expires them through the signed webhook, `POST /api/revalidate`.
+- **Prices and stock** are cached like the rest, for at most five minutes, and expired at once by the webhook. Checkout will price the order again. The original design streamed them in live on every view; that is not built (open decision 9).
+- **No author, series, category, publisher or search pages.** The catalogue is small enough for "Tìm sách" to search and filter it in the browser, and the shelves group the books. Add those pages if the catalogue outgrows that.
 
 ### Auth pattern: the web app as a thin backend
 Next.js route handlers sit between the browser and the API for login (a "backend for frontend").
@@ -419,20 +445,25 @@ What it costs: the cookies now authenticate the web app's own route handlers, wh
 
 | Route | Rendering | How content is refreshed |
 |---|---|---|
-| `/` | Static shell + cached sections (`"use cache"`, `cacheTag`) | Refreshed when content is published |
-| `/books/[slug]` | Book data cached under tag `edition:{id}`; price and stock streamed in live (Suspense) | The API's outbox calls `/api/revalidate` with the affected tags |
-| `/authors/[slug]`, `/series/[slug]`, `/category/[...path]`, `/publishers/[slug]` | Cached per page; filters live | Refreshed by tag |
-| `/search` | Instant search as you type; marked noindex (hidden from search engines) | Not cached |
-| `/cart`, `/checkout/*`, `/account/*` | Fully dynamic, never cached | Not cached |
-| `/admin/*` (served on the admin subdomain) | Mostly client-side; noindex | Not cached |
+| `/` | Prerendered from cached reads (`"use cache"`, `cacheLife`, `cacheTag`); the 3D scene mounts after hydration | By tag, when the API's outbox calls `/api/revalidate` after an edit |
+| `/book/[slug]` | Prerendered for every book, under the same layout as `/`, so the scene stays mounted between them. The browser reads the neighbouring books' detail from `/api/books/[id]/detail` | Tag `edition:{id}`, which also expires the lists the book is in |
+| `/tu-sach`, `/tu-sach/[slug]` | Prerendered | Tags `shelves` and `shelf:{slug}` |
+| `/diem-sach`, `/diem-sach/[slug]` | Prerendered | Tags `posts` and `post:{slug}` |
+| `/dieu-khoan`, `/bao-mat`, `/doi-tra`, `/van-chuyen` | Prerendered | Tags `pages` and `page:{slug}` |
+| `/cart` | A static page; the cart itself is kept in the browser until the API holds carts | Nothing to refresh yet; never cached once it reads a visitor's cart from the API |
+| `/checkout/*`, `/account/*` (planned) | Fully dynamic, never cached | Not cached |
+| `/admin/*` (planned; served on the admin subdomain) | Mostly client-side; noindex | Not cached |
+| `/authors/[slug]`, `/series/[slug]`, `/category/[...path]`, `/publishers/[slug]`, `/search` (not planned yet; see "As built") | Cached per page; filters live; search marked noindex | Refreshed by tag |
 
 ### SEO and performance
+As built: JSON-LD for the shop, each book (with its offer), the shelves and breadcrumbs; canonical URLs and social preview metadata; `robots.ts` and one `sitemap.ts`; covers through Next's image optimizer. The list below is the target, and parts of it wait on open decision 10 (one book per edition or per work, and which host serves pictures).
+
 - **Structured data:** JSON-LD `Book` markup with `workExample` for each format, plus `Offer` (price and availability), `isbn`, author and breadcrumbs.
 - **URLs:** one canonical URL per edition; a Work page that groups all of its formats.
 - **Sitemaps:** a sitemap index split into chunks, built by paging through the API with a cursor.
 - **Languages and sharing:** `hreflang` tags for each language; social preview images generated with `next/og`.
 - **Book covers:** served through an image CDN with an image loader.
-- **Budgets enforced in CI:** Lighthouse CI on the home page, a book page and checkout; a JavaScript bundle size limit.
+- **Budgets enforced in CI:** Lighthouse CI on the home page, a book page and checkout; a JavaScript bundle size limit. Starting budgets are LCP under 2.5 s, CLS under 0.1 and TBT under 200 ms, measured on a production build. Confirm them against the home page's 3D scene before CI enforces them.
 
 ### Admin back-office (inside `-web`)
 - **Catalog:** editor for works and editions, contributor and series management, CSV/ONIX import with a validation report, cover upload, publish scheduling, SEO fields.
@@ -445,18 +476,28 @@ What it costs: the cookies now authenticate the web app's own route handlers, wh
 ### Repo layout
 ```
 bookstore-web/
-├─ src/
-│  ├─ app/
-│  │  ├─ [locale]/(storefront)/   # home, books, authors, series, category, search, cart, checkout, account
-│  │  ├─ admin/                   # dashboard, catalog, inventory, orders, customers, promotions, reports, settings
-│  │  └─ api/                     # auth/*, bff/[...path], revalidate
-│  ├─ proxy.ts                    # locale, host routing (admin vs store), auth redirects
-│  ├─ lib/api/                    # generated types, server client, browser client
-│  ├─ features/                   # catalog, cart, checkout, account, admin/* (components, hooks, actions)
-│  ├─ components/ui/              # shadcn
-│  └─ i18n/
-└─ e2e/                           # Playwright: browse → cart → pay (test mode) → order visible in admin
+├─ app/
+│  ├─ (store)/                 # /, /book/[slug], /cart: one layout that stays mounted, so the 3D scene survives between them
+│  ├─ (shelves)/               # /tu-sach, /tu-sach/[slug]
+│  ├─ (deep)/                  # /diem-sach, /diem-sach/[slug]
+│  ├─ (legal)/                 # /dieu-khoan, /bao-mat, /doi-tra, /van-chuyen
+│  ├─ api/                     # books/[id]/detail, revalidate; planned: auth/*, bff/[...path]
+│  ├─ globals.css              # Tailwind 4 and the themes' colour tokens
+│  └─ robots.ts, sitemap.ts
+├─ components/                 # by area: home, bookshelf, shelves, deep, legal, marks, transitions, providers; three/ is the WebGL scene
+├─ lib/
+│  ├─ api/                     # endpoints, contracts (generated types later), server client, cache profiles and tags, browser client
+│  ├─ data/                    # the server's reads: one cached function per resource
+│  ├─ mock-api/                # the stand-in API, until SANHO_API_URL is set
+│  └─ copy.ts                  # the interface's own words (Vietnamese)
+├─ docs/api.md                 # the contract with the API, for both sides
+├─ AGENTS.md, CLAUDE.md        # session rules: CLAUDE.md (from the kit) loads AGENTS.md, then adds the kit's
+├─ .claude/                    # the kit's rules, skills and reviewer (section 8)
+├─ proxy.ts                    # planned: host routing (admin vs store), auth redirects
+└─ e2e/                        # planned. Playwright: browse → cart → pay (test mode) → order visible in admin
 ```
+The admin (`app/admin/`, with shadcn components and its client-side tables) and a `[locale]` segment are added when that work starts. Nothing in the storefront depends on them.
+
 Other tests:
 - Vitest and React Testing Library for components.
 - axe for accessibility checks.
@@ -502,3 +543,59 @@ These are rough estimates for about 4–6 engineers.
 6. **Do you have existing ERP, WMS or physical-store POS systems?** If so, we need to agree which system is the source of truth for stock.
 7. **Database access:** this plan uses Drizzle through `@nestjs/drizzle` (section 1). Confirm it, or stay on Prisma 7.10.x and plan its move to v8.
 8. **When to take the money:** the flows assume you charge at checkout. Authorizing at checkout and capturing at shipment turns cancellations before shipping into voids instead of refunds, but card authorizations expire after about a week, which doesn't suit pre-orders or backorders.
+9. **Live prices and stock on the page:** as built, the storefront caches them for at most five minutes, the webhook expires them at once, and checkout prices the order again. Showing them live means either an uncached call on every view or a streamed layer over the cached pages. Keep the cache, or pay for live?
+10. **The storefront's contract questions:** `bookstore-web/docs/api.md` ends with the places where the storefront as built departs from this guide or had to guess: integer ids against UUIDv7 keys, the webhook's signature scheme, where the OpenAPI spec is published, the pagination fields, one book per edition or per work, which host serves and resizes pictures, and who fills a cover's colours. Each needs an answer before its endpoint is built.
+
+## 8. How the work is done: the Claude kit
+
+This guide and the two checklists say what to build. The kit (`claude-kit/`, beside the two repos) is how each step gets built with Claude Code: files it loads by itself, so the conventions above don't have to be remembered or pasted. The kit's `README.md` has the install commands.
+
+### What it puts in each repo
+
+| File | Repo | When it loads | What it holds |
+|---|---|---|---|
+| `CLAUDE.md` | Each has its own | Every session | Loads `AGENTS.md`, then the commands, the working rules, the code rules, the loop and the definition of done |
+| `.claude/rules/architecture.md` | Both | Every session | Two repos and one contract, the contract-first rule, who calls whom |
+| `.claude/rules/contracts.md` | Both | Work on the API's DTOs and controllers, or on the web's `lib/api/`, `lib/data/` and `app/api/` | The API conventions in section 3, as the storefront's contract states them |
+| `.claude/rules/api.md` | API | Work in `src/` or `drizzle/` | Section 3: module layout, lean payloads, errors, the flows' ground rules, events, operations |
+| `.claude/rules/web.md` | Web | Work in `app/`, `components/` or `lib/` | Section 4: the structure as built, styling, reading the API, the auth pattern, performance |
+| `.claude/rules/testing.md` | Each has its own | Work on tests | Section 3's testing list for the API; Playwright, the 3D scene and the budgets for the web |
+| `.claude/skills/` | Both | By command, or by themselves | The loop's commands, and the known patterns for races, N+1 queries, idempotency, webhooks and the outbox |
+| `.claude/agents/diff-reviewer.md` | Both | When asked for by name | A read-only reviewer with this project's checklist |
+| `SESSION.md` | Both, kept out of git | Read by the skills | The current step's spec: the checklist box, acceptance criteria, constraints, the numbers before and after |
+
+### The loop for every step
+1. Copy the checklist box into `SESSION.md` as acceptance criteria, with the status and error code each case answers.
+2. `/diagnose <task>`: a read-only analysis, with file and line for each claim, and two options.
+3. `/repro-test <behaviour>` for a fix or a feature, or `/baseline <target>` for an optimization. The evidence comes before the change.
+4. `/implement <option>`: the smallest change that makes the test pass.
+5. `/verify`: typecheck, lint, the full suite, the numbers after, and the edge cases nothing covers yet.
+6. The `diff-reviewer` subagent reads the diff with fresh eyes. Branches that touch money, stock or sign-in also get `/code-review high`.
+7. Tick the box.
+
+`/scaffold-feature <feature>` runs the same loop for a whole module or route, one phase at a time: contract, schema, module, tests, events.
+
+### Where each part of this guide lives in the kit
+
+| In this guide | In the kit |
+|---|---|
+| Section 1, the stack and version notes | Each `CLAUDE.md` (the commands, and what is newer than Claude remembers) and each repo's `AGENTS.md` |
+| Section 3, modules and repo layout | `rules/api.md`, "Structure" |
+| Section 3, the four flows and their ground rules | `rules/api.md`, "Data and concurrency" and "Events"; the API's `rules/testing.md`, "Levels" and "Concurrency"; the `slice-patterns` and `optimize-patterns` skills |
+| Section 3, API conventions | `rules/contracts.md` in both repos; `rules/api.md`, "REST and lean payloads" and "Errors" |
+| Section 3, security and observability | `rules/api.md`, "Structure" and "Operations" |
+| Section 3, testing | The API's `rules/testing.md` |
+| Section 4, as built, pages and repo layout | `rules/web.md`, "Structure", "Styling", "Components" and "Reading the API" |
+| Section 4, auth pattern | `rules/web.md`, "Writing to the API" |
+| Section 4, SEO and performance | `rules/web.md`, "Performance"; the web's `rules/testing.md`, "Budgets" |
+| Section 7, open decisions | Not in the kit. A rule that depends on one says so |
+
+### Done means
+- The failing test passes, unchanged.
+- Typecheck and lint are clean, and the full suite is green, including the flow proofs once they exist.
+- An optimization reports its numbers before and after, from the same measurement.
+- An endpoint change comes with the regenerated OpenAPI spec, and on the web with `docs/api.md`. A schema change comes with its migration.
+- The diff holds nothing unrelated.
+
+### When the guide and the kit disagree
+The guide decides. Change the guide first, then the rule file in `claude-kit/`, then copy the kit into the repos again. A rule that has drifted from the guide is a bug in the rule.

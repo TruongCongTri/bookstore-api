@@ -2,20 +2,24 @@
 
 Use this to build `bookstore-web` from [guide.md](guide.md), one roadmap phase at a time. Every step the guide gives the web app has a box here; the API's steps are in [A: Backend checklist](checklist-a-be.md). Each box that adds behaviour goes through [the loop](#the-loop-for-every-step), which is the small-problem routine run one step at a time. Tick each box as you go. The links under each heading jump to the two tables below and to the part of the guide the steps come from.
 
+**The storefront's read side already exists.** It was built before this checklist, to a different layout from the one phases 0 and 1 describe: no `src/` folder, no `[locale]` segment, no shadcn in the storefront, and `/book/[slug]` where the boxes say `/books/[slug]`. The guide's [section 4](guide.md#as-built) describes it as built. Where a box and the site disagree, the site stays: tick the box if the site already does what it asks, and skip it if it only asks for the old layout. The [sprint plan](sprint-plan.md) follows the site as built.
+
 ## Kit
 
 | Playbook section | File in the kit | How it loads |
 | --- | --- | --- |
-| Session rules | `CLAUDE.md` in `bookstore-web` (written in phase 0), plus `/pair-session` | Every session / on command |
+| Session rules | `CLAUDE.md` in `bookstore-web`, from the kit's `web/` folder (copied in phase 0; it loads `AGENTS.md`), plus `/pair-session` | Every session / on command |
+| Conventions for each area | `.claude/rules/`: `architecture.md`, `contracts.md`, `web.md`, `testing.md` | `architecture.md` every session; the others when Claude reads or edits a matching file |
 | Spec for the current step | `SESSION.md`, kept out of git | Read by every workflow skill |
 | Repo map + diagnosis | `/repo-map`, `/diagnose` | On command; edit tools removed for that turn |
 | Failing test | `/repro-test` (Vitest and React Testing Library for components, Playwright for journeys) | On command |
 | Implementation | `/implement` | On command; uses your current effort |
+| A whole route, one phase at a time | `/scaffold-feature` | On command |
 | Verify + mutation check + edge cases | `/verify` | On command |
 | Fetch waterfalls, re-renders | `optimize-patterns` skill | Automatic when relevant |
 | `Idempotency-Key` rules the checkout must follow | `slice-patterns` skill | Automatic when relevant |
 | Debug a bug | `/debug` | On command or automatic |
-| Diff review | `diff-reviewer` subagent (Opus, read-only). Its Web row checks for `res.json() as T`, hand-written API types, server settings behind `NEXT_PUBLIC_`, and `"use client"` on pages | Ask for it by name, or automatic |
+| Diff review | `diff-reviewer` subagent (Opus, read-only). Its Web row checks for `res.json() as T`, a second copy of an API type, calls to the API from the browser, server settings behind `NEXT_PUBLIC_`, and `"use client"` on pages | Ask for it by name, or automatic |
 | Branch and security review | `/code-review high`, `/security-review` | On command |
 
 ## Model and effort plan
@@ -103,7 +107,7 @@ Toolchain and contract:
   - `e2e/` for Playwright.
 - [ ] `proxy.ts` (v16's replacement for `middleware.ts`) handles only locale, host routing (admin vs store) and redirects for visitors who aren't signed in. The API makes every real permission decision
 - [ ] `/admin/*` served on the admin subdomain: mostly client-side, `noindex`, never cached
-- [ ] `CLAUDE.md` for this repo (check what `create-next-app` already wrote): the stack, the scripts, and the rules below (no API token in the browser, generated API types only)
+- [ ] `CLAUDE.md` and `.claude/` for this repo, copied from the kit and committed (the commands are in `claude-kit/README.md`): the stack, the scripts, and the rules below (no API token in the browser, one copy of each API type). It keeps loading the `AGENTS.md` that `create-next-app` wrote
 - [ ] Vitest with React Testing Library, axe, and Playwright installed, each with one passing test
 - [ ] Scripts: `typecheck` (`tsc --noEmit`), `lint`, `test`
 
