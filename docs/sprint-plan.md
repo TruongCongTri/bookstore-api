@@ -15,15 +15,15 @@ The boxes to tick are still in the two checklists, [A: Backend](checklist-a-be.m
 - **Neither repo has CI or tests in the repo.** The web's regression checks are Puppeteer scripts in `probe-scripts`, a folder beside the two repos with no version control; its `README.md` says how to run them.
 - **The web checklist describes a different app** from the one built (shadcn storefront, `[locale]`, `/books/[slug]`). The guide's section 4 was brought in line with the site on 2026-12-19; checklist B's phases 0 and 1 were not. This plan follows the web as built and treats `bookstore-web/docs/api.md` as the read contract.
 
-## Assumed answers to the open decisions
+## Answers to the open decisions
 
-The numbers refer to the guide's [open decisions](guide.md#7-open-decisions) and to "Open questions" in `bookstore-web/docs/api.md`. Once confirmed, write the answers into both.
+Assumed on 2026-12-19, and confirmed on 2026-12-21 with VNPAY and Render chosen. The numbers refer to the guide's [open decisions](guide.md#7-open-decisions) and to "Open questions" in `bookstore-web/docs/api.md`, and the answers are written into both.
 
-| Decision | The plan assumes |
+| Decision | Answer |
 |---|---|
 | Products and market (guide 1–3, 6) | Physical books, Vietnam, VND, your own stock in one warehouse; the API's database is the source of truth for stock |
-| Payments (guide 4, 8) | COD, plus bank transfer by VietQR through one gateway that sends signed webhooks. The guide's order states don't cover COD, so sprint 6 adds them |
-| Hosting (guide 5) | Web on Vercel; API and worker as two containers on one host; managed Postgres with point-in-time recovery; one Redis |
+| Payments (guide 4, 8) | COD, plus payment by QR through VNPAY, charged at checkout; where this plan says bank transfer, read VNPAY. The guide's order states don't cover COD, so sprint 6 adds them. Before sprint 7, confirm from VNPAY's documentation how its payment notification is signed and sent, whether a pending payment can be cancelled, how it expires within the 15-minute reservation, and how to ask for a payment's status |
+| Hosting (guide 5) | Web on Vercel. API and worker on Render, as a web service and a background worker, with Render Postgres (point-in-time recovery needs a paid plan) and one Render Key Value as the Redis, in Singapore |
 | Database access (guide 7) | Drizzle, as the guide plans |
 | Book ids (web 1) | The integer ids stay public, because browsers' carts hold them; UUIDv7 keys inside |
 | Prices and stock (web 2) | The web keeps its 5-minute cache; the API prices every order again at checkout |
@@ -183,7 +183,7 @@ The numbers refer to the guide's [open decisions](guide.md#7-open-decisions) and
 
 1. **Sprints 6–8 are the likeliest to overrun**, because they hold the hardest logic. If they do, cut in this order: the returns flow (handle it by hand), coupons, customer accounts (guest checkout still works), reports. Never cut the proofs, webhook verification, reconciliation or the restore drill.
 2. **The first-party Nest packages for outbox, idempotency, webhooks and locks are pre-1.0.** Pin exact versions and treat the guide's proofs as the gate.
-3. **The payment gateway isn't chosen.** The fake provider keeps sprints 6–8 moving. The real adapter needs its webhook signature, cancel call and QR expiry confirmed first.
+3. **The payment gateway is VNPAY, but its details aren't confirmed.** The fake provider keeps sprints 6–8 moving. The real adapter needs VNPAY's notification signature, its cancel call or payment expiry, and its status query confirmed first.
 4. **One developer means no second reviewer.** Use [the checklists' loop](checklist-a-be.md#the-loop-for-every-step) on every task: spec, failing test, implement, verify, then the `diff-reviewer` subagent.
 
 ## Before sprint 1

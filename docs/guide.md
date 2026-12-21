@@ -535,16 +535,18 @@ These are rough estimates for about 4–6 engineers.
 | **5. Hardening** (alongside phases 3–4, before launch) | Load tests, penetration test, disaster-recovery drill, runbooks, alerts on service targets | Launch checklist signed off |
 
 ## 7. Open decisions
-1. **Physical books only, or ebooks and audiobooks too?** Digital adds DRM or watermarking, download limits, and different tax rules.
-2. **One country and currency, or several?**
-3. **Only your own stock, or a marketplace where third parties sell (for example used books)?** This changes the data model a lot, so it's best decided now.
-4. **Which payment and shipping providers?** Each payment provider needs its webhook signature scheme confirmed (only Stripe's is built into `@nestjs/webhooks`), and each payment method needs a cancel call or an expiry shorter than the 15-minute reservation.
-5. **Where it will be hosted** (AWS, GCP, or Vercel for the web app).
-6. **Do you have existing ERP, WMS or physical-store POS systems?** If so, we need to agree which system is the source of truth for stock.
-7. **Database access:** this plan uses Drizzle through `@nestjs/drizzle` (section 1). Confirm it, or stay on Prisma 7.10.x and plan its move to v8.
-8. **When to take the money:** the flows assume you charge at checkout. Authorizing at checkout and capturing at shipment turns cancellations before shipping into voids instead of refunds, but card authorizations expire after about a week, which doesn't suit pre-orders or backorders.
-9. **Live prices and stock on the page:** as built, the storefront caches them for at most five minutes, the webhook expires them at once, and checkout prices the order again. Showing them live means either an uncached call on every view or a streamed layer over the cached pages. Keep the cache, or pay for live?
-10. **The storefront's contract questions:** `bookstore-web/docs/api.md` ends with the places where the storefront as built departs from this guide or had to guess: integer ids against UUIDv7 keys, the webhook's signature scheme, where the OpenAPI spec is published, the pagination fields, one book per edition or per work, which host serves and resizes pictures, and who fills a cover's colours. Each needs an answer before its endpoint is built.
+Answered on 2026-12-21. The [sprint plan](sprint-plan.md#answers-to-the-open-decisions) has the same answers, with the risks still to confirm.
+
+1. **Physical books only, or ebooks and audiobooks too?** Digital adds DRM or watermarking, download limits, and different tax rules. **Decided:** physical books only.
+2. **One country and currency, or several?** **Decided:** one: Vietnam, in VND.
+3. **Only your own stock, or a marketplace where third parties sell (for example used books)?** This changes the data model a lot, so it's best decided now. **Decided:** your own stock only, in one warehouse.
+4. **Which payment and shipping providers?** Each payment provider needs its webhook signature scheme confirmed (only Stripe's is built into `@nestjs/webhooks`), and each payment method needs a cancel call or an expiry shorter than the 15-minute reservation. **Decided:** COD, plus payment by QR through VNPAY. Before sprint 7, confirm how VNPAY signs and sends its payment notification (a custom `WebhookSignatureScheme`, or, if it can't be verified that way, the rule under "Confirming payment" in section 3), whether a pending payment can be cancelled, and how it expires within the reservation. The shipping provider isn't chosen yet; the plan's shipments carry a tracking code.
+5. **Where it will be hosted** (AWS, GCP, or Vercel for the web app). **Decided:** the web on Vercel; the API and worker on Render (a web service and a background worker), with Render Postgres (point-in-time recovery, on a paid plan) and one Render Key Value as the Redis, in Singapore.
+6. **Do you have existing ERP, WMS or physical-store POS systems?** If so, we need to agree which system is the source of truth for stock. **Decided:** the API's database is the source of truth for stock.
+7. **Database access:** this plan uses Drizzle through `@nestjs/drizzle` (section 1). Confirm it, or stay on Prisma 7.10.x and plan its move to v8. **Decided:** Drizzle.
+8. **When to take the money:** the flows assume you charge at checkout. Authorizing at checkout and capturing at shipment turns cancellations before shipping into voids instead of refunds, but card authorizations expire after about a week, which doesn't suit pre-orders or backorders. **Decided:** charge at checkout. COD is paid on delivery, and sprint 6 adds its states.
+9. **Live prices and stock on the page:** as built, the storefront caches them for at most five minutes, the webhook expires them at once, and checkout prices the order again. Showing them live means either an uncached call on every view or a streamed layer over the cached pages. Keep the cache, or pay for live? **Decided:** keep the cache.
+10. **The storefront's contract questions:** `bookstore-web/docs/api.md` ends with the places where the storefront as built departs from this guide or had to guess: integer ids against UUIDv7 keys, the webhook's signature scheme, where the OpenAPI spec is published, the pagination fields, one book per edition or per work, which host serves and resizes pictures, and who fills a cover's colours. Each needs an answer before its endpoint is built. **Decided:** the integer ids stay public, with UUIDv7 keys inside, and the web shows one book per edition. The other questions stay open in `bookstore-web/docs/api.md` until their endpoints are built.
 
 ## 8. How the work is done: the Claude kit
 
