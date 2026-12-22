@@ -13,8 +13,8 @@ What to build is in `docs/`: `guide.md` is the design (section 3 is this repo), 
 - Typecheck: `npm run typecheck` (`tsc --noEmit`, tests included)
 - Lint and format: `npm run lint` (oxlint, type-aware), `npm run format`
 - Tests: `npm test` (unit), `npm run test:e2e` (supertest). One file: `npm test -- src/path/to/file.spec.ts`
-- Module boundaries: `npm run deps:check` (dependency-cruiser, rules in `.dependency-cruiser.cjs`). Code outside a module imports only its `index.ts`, and an `index.ts` exports nothing from its `infra/`
-- Local services: `docker compose up -d`, then `docker compose ps` until all three are healthy: Postgres 18 on host port 5433 (user, password and database `bookstore`), Valkey 8 as the Redis on 6379, Mailpit with SMTP on 1025 and its inbox at http://localhost:8025
+- Module boundaries: `npm run deps:check` (dependency-cruiser, rules in `.dependency-cruiser.cjs`). Code outside a module imports only its `index.ts`; an `index.ts` imports nothing from its own `infra/`, and no other file re-exports from it
+- Local services: `docker compose up -d`, then `docker compose ps` until all three are healthy, each published on 127.0.0.1 only: Postgres 18 on host port 5433 (user, password and database `bookstore`), Valkey 8 as the Redis on 6379, Mailpit with SMTP on 1025 and its inbox at http://localhost:8025
 - Still to come: `npm run test:int` (step 1.3: integration on Testcontainers; Docker must be running), `npm run test:flows` (step 3.3: the guide's flow proofs)
 
 ## How to work

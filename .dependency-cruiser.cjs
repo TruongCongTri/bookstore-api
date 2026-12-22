@@ -32,6 +32,15 @@ module.exports = {
       to: { path: '^src/modules/$1/infra/' },
     },
     {
+      name: 'no-infra-reexport',
+      comment: "No file outside a module's infra/ re-exports from it, so a table can't reach the entry through a second file.",
+      severity: 'error',
+      // dependency-cruiser labels only `export ... from` as 'export' (type-only ones included), so an import
+      // followed by a separate `export { ... }` still gets past this rule.
+      from: { path: '^src/modules/([^/]+)/', pathNot: '^src/modules/[^/]+/infra/' },
+      to: { path: '^src/modules/$1/infra/', dependencyTypes: ['export'] },
+    },
+    {
       name: 'shared-below-modules',
       comment: 'src/common and src/infra are shared layers below the modules: they import none of them.',
       severity: 'error',
