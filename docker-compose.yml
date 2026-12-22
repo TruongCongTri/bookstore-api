@@ -1,0 +1,54 @@
+# Local services for development: `docker compose up -d`, then `docker compose ps` until all three are healthy.
+# Tests start their own containers through Testcontainers and don't use these.
+# The plan leaves out the cache Redis and Meilisearch; MinIO joins in step 10.2 (docs/sprint-plan.md).
+name: bookstore-api
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: bookstore
+      POSTGRES_PASSWORD: bookstore # local only
+      POSTGRES_DB: bookstore
+    ports:
+      # 5433 on the host, since a locally installed Postgres often holds 5432.
+      - "5433:5432"
+    volumes:
+      # From Postgres 18 the image keeps its data under /var/lib/postgresql/<major>.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookstore -d bookstore"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The one Redis (Valkey, as on Render): queues, locks and rate limits, so nothing may be evicted,
+  # and AOF keeps it across restarts.
+  redis:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches every e-mail the app sends: SMTP on 1025, the inbox at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+  redis-data:

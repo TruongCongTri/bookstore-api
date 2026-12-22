@@ -49,7 +49,7 @@ Selling books has needs that a generic product catalog doesn't handle well:
 
 ### Architecture style
 Build a **modular monolith**: one codebase and one Docker image, run as two processes. `main.ts` serves HTTP. `worker.ts` is an application context with no HTTP server; it runs the outbox relay and its handlers, BullMQ jobs and scheduled jobs.
-- Modules talk to each other only through their exported services or through events. No module reads another module's tables: only a module's own code imports its Drizzle table definitions. Enforce this in CI with dependency-cruiser, which runs independently of the linter (the project lints with oxlint, not ESLint).
+- Modules talk to each other only through their exported services or through events. No module reads another module's tables: only a module's own code imports its Drizzle table definitions. A module's public entry is its `index.ts`, and code outside the module imports nothing else from it. Enforce this in CI with dependency-cruiser, which runs independently of the linter (the project lints with oxlint, not ESLint).
 - A use case that must change several modules atomically (checkout, marking an order paid) calls their exported services and passes them its transaction. See the ground rules under "Flows that must be correct".
 - Any module can be split out into its own service later, once there's a real reason.
 
@@ -387,6 +387,7 @@ bookstore-api/
 │  ├─ common/            # guards, filters, interceptors, pagination, problem-details
 │  ├─ infra/             # database, redis, queue, storage, search, mailer, payment adapters
 │  └─ modules/<module>/
+│     ├─ index.ts        # public entry: the Nest module, exported services, events
 │     ├─ store/          # public controllers
 │     ├─ admin/          # staff controllers
 │     ├─ application/    # use cases

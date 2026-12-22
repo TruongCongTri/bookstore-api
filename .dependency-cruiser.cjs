@@ -1,0 +1,56 @@
+/**
+ * Module boundaries, from docs/guide.md, section 3 ("Architecture style"). Run with `npm run deps:check`.
+ *
+ * A module's public entry is `src/modules/<module>/index.ts`: its Nest module, the services it exports and its
+ * events. Everything else in a module, its tables and repositories above all, stays inside it.
+ *
+ * @type {import('dependency-cruiser').IConfiguration}
+ */
+module.exports = {
+  forbidden: [
+    {
+      name: 'module-through-entry',
+      comment:
+        "Another module is used only through its public entry, src/modules/<module>/index.ts. Its tables, repositories and use cases stay inside it.",
+      severity: 'error',
+      // $1 is the importing module's name, so a module's own files stay free to import each other.
+      from: { path: '^src/modules/([^/]+)/' },
+      to: { path: '^src/modules/', pathNot: '^src/modules/($1/|[^/]+/index\\.ts$)' },
+    },
+    {
+      name: 'app-through-entry',
+      comment: 'Code outside the modules uses a module only through its public entry, src/modules/<module>/index.ts.',
+      severity: 'error',
+      from: { path: '^src/', pathNot: '^src/modules/' },
+      to: { path: '^src/modules/', pathNot: '^src/modules/[^/]+/index\\.ts$' },
+    },
+    {
+      name: 'entry-hides-infra',
+      comment: "A module's public entry exports nothing from its infra/: its tables and repositories never leave the module.",
+      severity: 'error',
+      from: { path: '^src/modules/([^/]+)/index\\.ts$' },
+      to: { path: '^src/modules/$1/infra/' },
+    },
+    {
+      name: 'shared-below-modules',
+      comment: 'src/common and src/infra are shared layers below the modules: they import none of them.',
+      severity: 'error',
+      from: { path: '^src/(common|infra)/' },
+      to: { path: '^src/modules/' },
+    },
+    {
+      name: 'no-circular',
+      comment: 'No import cycles. Between two modules, one should call the other and get answers back as events.',
+      severity: 'error',
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    // Type-only imports count too: a table's row type is as much a leak as the table.
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.json' },
+    skipAnalysisNotInRules: true,
+  },
+};

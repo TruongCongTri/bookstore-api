@@ -20,7 +20,7 @@ The design is `docs/guide.md`, section 3. For Nest's own APIs, use the `nestjs` 
   - `application/`: use cases. No HTTP or Drizzle types in their public signatures. A use case that joins a transaction takes `tx` as a parameter.
   - `domain/`: entities, rules, events. No framework imports.
   - `infra/`: repositories and the module's own Drizzle tables.
-- A module uses another only through its exported services or its events, never its tables. `npm run deps:check` enforces it.
+- A module uses another only through its public entry, `src/modules/<module>/index.ts` (its Nest module, exported services and events), never its tables or repositories. `npm run deps:check` enforces it.
 - `/health/live` and `/health/ready` are public, unthrottled and outside `/v1`.
 
 ## REST and lean payloads
