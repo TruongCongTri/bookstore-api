@@ -107,7 +107,7 @@ Kit and toolchain:
   
   The sample `AppController` and `AppService` go when the first real module lands.
 - [ ] dependency-cruiser rules: modules use each other only through exported services or events, and only a module's own code imports its Drizzle tables. It runs in CI separately from oxlint
-- [ ] Pre-1.0 first-party packages installed at exact versions (`npm install --save-exact`); read the changelog before every upgrade
+- [x] Pre-1.0 first-party packages installed at exact versions (`npm install --save-exact`); read the changelog before every upgrade
 - [ ] `docker-compose.yml` with:
   - Postgres;
   - the cache Redis (`allkeys-lru`);
@@ -200,7 +200,7 @@ Kit and toolchain:
 
 **Done when:** every merge deploys to staging.
 
-**Fill in:** Staging URL: \_\_\_\_\_\_ · Observe linked: \_\_\_\_\_\_ · Rate limits (store / admin / webhooks / sign-in / checkout): \_\_\_\_\_\_
+**Fill in:** Staging URL: \_\_\_\_\_\_ · Observe linked: \_\_\_\_\_\_ · Rate limits (store / admin / webhooks / sign-in / checkout): \_\_\_\_\_\_ · What I caught in the diffs: 1.1, a table re-exported through a second file got past `entry-hides-infra`; compose published its ports on every interface; `reflect-metadata` and `source-map-support` stayed on caret ranges
 
 - **Before:** "Foundations first: nothing gets built on top until every merge reaches staging by itself." / "Làm nền móng trước: chưa xây gì lên trên cho đến khi mỗi lần merge tự động lên staging."
 - **During:** "One image, two processes: the API serves HTTP, and the worker runs the outbox, queues and scheduled jobs." / "Một image, hai process: API phục vụ HTTP, còn worker chạy outbox, queue và các job định kỳ."
