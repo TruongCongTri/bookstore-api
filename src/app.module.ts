@@ -1,20 +1,27 @@
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+import { validateEnv } from './config/env';
+import { HealthModule } from './health/health.module';
+import { ObserveModule, observeOptions } from './observe';
 
 @Module({
   imports: [
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
-    // then run `npx @nestjs/observe link` to write your key pair into .env.
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'bookstore-api',
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      validate: validateEnv,
+      // Tests set their whole environment in test/setup-env.ts and never read .env, which holds a
+      // developer's own values and, once the project is linked, Observe's keys.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
     }),
+    // Before the feature modules, so what they run at shutdown is still reported.
+    ObserveModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: observeOptions,
+    }),
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [AppService],

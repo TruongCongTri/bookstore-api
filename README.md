@@ -29,7 +29,10 @@
 
 ```bash
 $ npm install
+$ cp .env.example .env
 ```
+
+The API checks every variable in `.env` at startup, and a missing or malformed one stops it with an error naming the variable.
 
 ## Compile and run the project
 
@@ -43,6 +46,14 @@ $ npm run start:dev
 # production mode
 $ npm run start:prod
 ```
+
+It listens on `PORT`, 4000 locally (the web's dev server has 3000). To check it:
+
+```bash
+$ curl -i -H "X-Request-Id: abc" http://localhost:4000/health/live
+```
+
+Logs are JSON lines, on stdout (errors on stderr), each carrying the request id: the caller's `X-Request-Id` when it's a short token, a new one otherwise. Responses return it in `X-Request-Id`. NestJS Observe stays off until `npx @nestjs/observe link` writes its keys to `.env`.
 
 ## Run tests
 

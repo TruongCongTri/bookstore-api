@@ -9,10 +9,10 @@ What to build is in `docs/`: `guide.md` is the design (section 3 is this repo), 
 ## Commands
 <!-- Update this list when a script is added or renamed. -->
 - Install: `npm install` (Node 24.9 or later, as `engines` and `.nvmrc` say; Jest needs it to load Nest 12's packages)
-- Dev: `npm run start:dev`
+- Dev: copy `.env.example` to `.env`, then `npm run start:dev`: the API on http://localhost:4000, and `curl.exe -i http://localhost:4000/health/live` to check it. `src/config/env.ts` checks every variable at startup, and a missing or malformed one stops the boot with an error naming it
 - Typecheck: `npm run typecheck` (`tsc --noEmit`, tests included)
 - Lint and format: `npm run lint` (oxlint, type-aware), `npm run format`
-- Tests: `npm test` (unit), `npm run test:e2e` (supertest). One file: `npm test -- src/path/to/file.spec.ts`
+- Tests: `npm test` (unit), `npm run test:e2e` (supertest). One file: `npm test -- src/path/to/file.spec.ts`. The e2e tests take their environment from `test/setup-env.ts`, never from `.env`, and build the app with `createTestApp()` (`test/create-test-app.ts`), which calls `configureApp()` as `main.ts` does. Tests of a whole process start it with ts-node (`test/support.ts`)
 - Module boundaries: `npm run deps:check` (dependency-cruiser, rules in `.dependency-cruiser.cjs`). Code outside a module imports only its `index.ts`; an `index.ts` imports nothing from its own `infra/`, and no other file re-exports from it
 - Local services: `docker compose up -d`, then `docker compose ps` until all three are healthy, each published on 127.0.0.1 only: Postgres 18 on host port 5433 (user, password and database `bookstore`), Valkey 8 as the Redis on 6379, Mailpit with SMTP on 1025 and its inbox at http://localhost:8025
 - Still to come: `npm run test:int` (step 1.3: integration on Testcontainers; Docker must be running), `npm run test:flows` (step 3.3: the guide's flow proofs)
