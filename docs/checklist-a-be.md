@@ -115,8 +115,8 @@ Kit and toolchain:
   - Meilisearch, MinIO, Mailpit, and a payment webhook forwarder.
 
 ### Config and secrets
-- [ ] `@nestjs/config`, validated at startup in `src/config/`: a missing or malformed variable stops the boot
-- [ ] Modules that read config in their options use `forRootAsync` with `ConfigService`, including `ObserveModule`
+- [x] `@nestjs/config`, validated at startup in `src/config/`: a missing or malformed variable stops the boot
+- [x] Modules that read config in their options use `forRootAsync` with `ConfigService`, including `ObserveModule`
 - [ ] Secrets come from a secrets manager everywhere except local development, including webhook signing secrets and provider API keys. `.env` is local only and never committed
 
 ### Database
@@ -149,11 +149,11 @@ Kit and toolchain:
 
 ### Observability and health
 - [ ] Observe linked: run `npx @nestjs/observe link`, which writes the key pair into `.env` (never type the keys yourself). Production gets its own key pair through the secrets manager
-- [ ] `ObserveModule` options:
+- [x] `ObserveModule` options:
   - `enabled` only where keys exist;
   - no `'YOUR_APP_KEY'` placeholders (fake keys are sent and refused);
   - health routes in its ignore list.
-- [ ] `ConsoleLogger` with `json: true` and `redact` for passwords, tokens and personal data. One `Logger` per class with structured params; never put a secret inside the message text
+- [x] `ConsoleLogger` with `json: true` and `redact` for passwords, tokens and personal data. One `Logger` per class with structured params; never put a secret inside the message text
 - [ ] `@nestjs/terminus` health checks:
   - `/health/live` checks the process only;
   - `/health/ready` checks Postgres and the queue/state Redis, but not the payment provider or Meilisearch;
@@ -161,10 +161,10 @@ Kit and toolchain:
   - a graceful-shutdown period makes readiness fail before connections close on `SIGTERM`.
 
 ### Runtime (`src/main.ts`, `src/worker.ts`)
-- [ ] `app.enableShutdownHooks()`
-- [ ] Keep-alive longer than the load balancer's idle timeout: `keepAliveTimeout` 65 s and `headersTimeout` 66 s against an AWS ALB's 60 s
+- [x] `app.enableShutdownHooks()`
+- [x] Keep-alive longer than the load balancer's idle timeout: `keepAliveTimeout` 65 s and `headersTimeout` 66 s against an AWS ALB's 60 s
 - [ ] `NODE_ENV=production` in staging and production, so the first-party packages refuse in-memory stores at boot
-- [ ] `app.useSecurityHeaders()`. CORS stays off, so no browser origin can call the API
+- [x] `app.useSecurityHeaders()`. CORS stays off, so no browser origin can call the API
 - [ ] The HTTP adapter trusts the load balancer, so per-IP limits see the client's address
 - [ ] `src/worker.ts` uses `NestFactory.createApplicationContext()`, with no HTTP server and shutdown hooks on. Same image as the API, different command
 
@@ -200,7 +200,7 @@ Kit and toolchain:
 
 **Done when:** every merge deploys to staging.
 
-**Fill in:** Staging URL: \_\_\_\_\_\_ · Observe linked: \_\_\_\_\_\_ · Rate limits (store / admin / webhooks / sign-in / checkout): \_\_\_\_\_\_ · What I caught in the diffs: 1.1, a table re-exported through a second file got past `entry-hides-infra`; compose published its ports on every interface; `reflect-metadata` and `source-map-support` stayed on caret ranges
+**Fill in:** Staging URL: \_\_\_\_\_\_ · Observe linked: \_\_\_\_\_\_ · Rate limits (store / admin / webhooks / sign-in / checkout): \_\_\_\_\_\_ · What I caught in the diffs: 1.1, a table re-exported through a second file got past `entry-hides-infra`; compose published its ports on every interface; `reflect-metadata` and `source-map-support` stayed on caret ranges. 1.2, keep-alive connections held the process for up to 65 s after SIGTERM; `PORT = 4000` reached the decorator metadata as `Object`, so `PORT=4100` was refused; `abortOnError: false` changed nothing, under a comment that was wrong; a comment had Nest's shutdown order wrong (`onModuleDestroy` runs before the server closes)
 
 - **Before:** "Foundations first: nothing gets built on top until every merge reaches staging by itself." / "Làm nền móng trước: chưa xây gì lên trên cho đến khi mỗi lần merge tự động lên staging."
 - **During:** "One image, two processes: the API serves HTTP, and the worker runs the outbox, queues and scheduled jobs." / "Một image, hai process: API phục vụ HTTP, còn worker chạy outbox, queue và các job định kỳ."
