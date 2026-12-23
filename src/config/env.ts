@@ -38,6 +38,8 @@ export class Env {
     protocols: ['postgres', 'postgresql'],
     require_protocol: true,
     require_tld: false,
+    // Docker's service and container names, for one, may have underscores.
+    allow_underscores: true,
   })
   DATABASE_URL: string;
 

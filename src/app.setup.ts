@@ -4,11 +4,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 
 /**
- * Fields masked in log lines, matched by name at any depth and in any case: passwords, tokens and
- * personal data. A string message is printed as it is, so it never carries one of these.
+ * Fields masked in log lines, matched by name at any depth and in any case: passwords, tokens,
+ * personal data and the app's own secrets. A string message is printed as it is, so it never carries
+ * one of these.
  */
 export const REDACTED_LOG_FIELDS = [
   'authorization',
+  'proxy-authorization',
   'cookie',
   'set-cookie',
   'x-api-key',
@@ -22,6 +24,13 @@ export const REDACTED_LOG_FIELDS = [
   'secret',
   'clientSecret',
   'apiKey',
+  // The app's own secrets: Observe's keys and the database URL, under each name they go by.
+  'appKey',
+  'appSecret',
+  'OBSERVE_APP_KEY',
+  'OBSERVE_APP_SECRET',
+  'DATABASE_URL',
+  'connectionString',
   'email',
   'phone',
   'address',

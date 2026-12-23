@@ -29,4 +29,9 @@ describe('The environment check', () => {
       validateEnv({ DATABASE_URL, OBSERVE_APP_SECRET: 'secret' }),
     ).toThrow(/OBSERVE_APP_KEY/);
   });
+
+  it('accepts a DATABASE_URL whose host has an underscore', () => {
+    const url = 'postgres://bookstore:bookstore@bookstore_db:5432/bookstore';
+    expect(validateEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+  });
 });
