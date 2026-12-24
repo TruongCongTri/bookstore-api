@@ -18,9 +18,10 @@ import {
 
 /**
  * Starts the Postgres and the Redis (Valkey) the integration tests share, creates the two roles with the
- * roles script, and applies the tests' migration as the migration role. The test files inherit what it
- * sets: DATABASE_URL (the app's role), MIGRATION_DATABASE_URL, REDIS_URL, and INT_ADMIN_URL (the
- * container's superuser, for what a test sets up behind the app's back).
+ * roles script, and applies the tests' migration as the migration role, to the database that each test
+ * file then gets a copy of (test/int/own-database.ts). The test files inherit what it sets: DATABASE_URL
+ * (the app's role), MIGRATION_DATABASE_URL, REDIS_URL, and INT_ADMIN_URL (the container's superuser, for
+ * what a test sets up behind the app's back), the database URLs pointed at the file's copy.
  */
 export default async function globalSetup(): Promise<void> {
   const started: StartedTestContainer[] = [];

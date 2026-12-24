@@ -22,6 +22,14 @@ import { Transactions } from './transactions';
           application_name: 'bookstore-api',
           // A pool that can't reach Postgres fails the query rather than waiting for ever.
           connectionTimeoutMillis: 5_000,
+          // A query still unanswered after 10 s fails, and its connection is closed. Otherwise a connection
+          // the network lost stays taken for good, and readiness checks, which give up after 2 s, would
+          // soon hold every one.
+          query_timeout: 10_000,
+          // The OS probes a connection that has been quiet for 10 s, and closes it once the other end stops
+          // answering.
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
         },
         casing: 'snake_case',
       }),

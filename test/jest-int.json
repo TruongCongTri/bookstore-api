@@ -6,6 +6,7 @@
   "globalSetup": "<rootDir>/int/global-setup.ts",
   "globalTeardown": "<rootDir>/int/global-teardown.ts",
   "setupFiles": ["<rootDir>/int/setup-env.ts"],
+  "setupFilesAfterEnv": ["<rootDir>/int/own-database.ts"],
   "testTimeout": 60000,
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"

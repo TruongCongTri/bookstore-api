@@ -11,7 +11,8 @@ import { Client, escapeIdentifier, escapeLiteral } from 'pg';
  * - The app's role (DATABASE_URL) reads and writes rows, and can't create, alter or drop a table.
  *
  * The admin role (DATABASE_ADMIN_URL) runs the script: the compose superuser locally, the database's
- * default user on Render. All three log in to the same database.
+ * default user on Render. All three log in to the same database. When a role can't be brought back to this
+ * shape, the script refuses and changes nothing.
  */
 export interface RoleUrls {
   adminUrl: string;
@@ -90,7 +91,9 @@ async function ensureLogin(client: Client, login: Login): Promise<void> {
 
 /**
  * Refuses roles with more power than they should have. Since Postgres 16, only a superuser can take an
- * attribute such as CREATEROLE away, and Render's admin role isn't one.
+ * attribute such as CREATEROLE away, and Render's admin role isn't one. Run after the REVOKEs, it also
+ * finds a right they couldn't take back: one the app's role has through another role, or from a grant
+ * that another role made.
  */
 async function refuseExtraPowers(
   client: Client,
@@ -109,7 +112,13 @@ async function refuseExtraPowers(
         AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
      UNION ALL
      SELECT format('%s is a member of %s, so it can alter the tables: REVOKE %s FROM %s', $2, $1, $1, $2)
-      WHERE pg_has_role($2, $1, 'MEMBER')`,
+      WHERE pg_has_role($2, $1, 'MEMBER')
+     UNION ALL
+     SELECT format('%s can create tables in schema public', $2)
+      WHERE has_schema_privilege($2, 'public', 'CREATE')
+     UNION ALL
+     SELECT format('%s can create schemas in this database', $2)
+      WHERE has_database_privilege($2, current_database(), 'CREATE')`,
     [migrator, app],
   );
   const problems = rows.map((row: unknown) =>
@@ -161,9 +170,11 @@ export async function ensureRoles({
   const user = escapeIdentifier(app.user);
 
   await withClient(adminUrl, async (client) => {
+    // One transaction, checked before it commits: when the script refuses, the connection closes without
+    // COMMIT, and Postgres rolls it all back, the passwords included.
+    await client.query('BEGIN');
     await ensureLogin(client, migrator);
     await ensureLogin(client, app);
-    await refuseExtraPowers(client, migrator.user, app.user);
     for (const statement of [
       `ALTER ROLE ${owner} SET lock_timeout = ${escapeLiteral(LOCK_TIMEOUT)}`,
       // CREATE on the database for drizzle-kit's own schema, `drizzle`, which records the migrations run.
@@ -171,11 +182,16 @@ export async function ensureRoles({
       `GRANT CONNECT ON DATABASE ${database} TO ${user}`,
       // Postgres 15 and later already keep it from PUBLIC.
       'REVOKE CREATE ON SCHEMA public FROM PUBLIC',
+      // And from the app's role, should anyone have granted it: CREATE on the database makes schemas.
+      `REVOKE CREATE ON SCHEMA public FROM ${user}`,
+      `REVOKE CREATE ON DATABASE ${database} FROM ${user}`,
       `GRANT USAGE, CREATE ON SCHEMA public TO ${owner}`,
       `GRANT USAGE ON SCHEMA public TO ${user}`,
     ]) {
       await client.query(statement);
     }
+    await refuseExtraPowers(client, migrator.user, app.user);
+    await client.query('COMMIT');
   });
 
   // As the owner of the tables: the app's role reads and writes the rows of those that exist, and of

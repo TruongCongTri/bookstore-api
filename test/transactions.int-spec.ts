@@ -13,7 +13,7 @@ const failWith = (sqlState: string) =>
     `DO $$ BEGIN RAISE EXCEPTION 'a test''s failure' USING ERRCODE = '${sqlState}'; END $$`,
   );
 
-/** Names unique to one test: the test files run side by side on one database. */
+/** Names unique to one test: the file's tests share its database. */
 function namesFor(label: string) {
   const prefix = `tx-${label}-${process.pid}-${Date.now()}-`;
   return { prefix, name: (suffix: string) => prefix + suffix };

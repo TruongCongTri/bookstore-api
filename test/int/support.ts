@@ -3,7 +3,7 @@ import { Client } from 'pg';
 type IntVariable =
   'INT_ADMIN_URL' | 'MIGRATION_DATABASE_URL' | 'DATABASE_URL' | 'REDIS_URL';
 
-/** A URL test/int/global-setup.ts set. */
+/** A URL test/int/global-setup.ts set. The database URLs name the test file's own copy (test/int/own-database.ts). */
 export function intEnv(name: IntVariable): string {
   const value = process.env[name];
   if (!value) {

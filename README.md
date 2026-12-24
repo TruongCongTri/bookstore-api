@@ -37,7 +37,7 @@ $ npm run db:migrate
 
 The API checks its variables in `.env` at startup, and a missing or malformed one stops it with an error naming the variable.
 
-It connects to Postgres as `DATABASE_URL`'s role, which reads and writes rows but can't create, alter or drop a table. `npm run db:roles` makes that role and the migration role (`MIGRATION_DATABASE_URL`), logged in as `DATABASE_ADMIN_URL`, the compose superuser; run it again to change a password. `npm run db:migrate` applies the migrations in `drizzle/` as the migration role. The API never migrates at boot.
+It connects to Postgres as `DATABASE_URL`'s role, which reads and writes rows but can't create, alter or drop a table. `npm run db:roles` makes that role and the migration role (`MIGRATION_DATABASE_URL`), logged in as `DATABASE_ADMIN_URL`, the compose superuser; run it again to change a password. It takes back any grant that lets the app's role create a table or a schema, and refuses, changing nothing, roles it can't put right: one with `CREATEDB`, say, or an app role that can create through another role. `npm run db:migrate` applies the migrations in `drizzle/` as the migration role. The API never migrates at boot.
 
 ## Compile and run the project
 
@@ -69,6 +69,7 @@ Logs are JSON lines, on stdout (errors on stderr), each carrying the request id:
 - After a schema change, `npm run db:generate -- --name <what-changed>` writes the migration to `drizzle/`. Commit it with the change.
 - drizzle-kit runs every pending migration in one transaction, so no migration can use `CREATE INDEX CONCURRENTLY`. A migration that waits on a lock fails after 5 s, instead of holding up every query behind it: run it again when the table is quieter.
 - A write goes through `Transactions.run(tx => ...)`. When Postgres stops it on a deadlock or a serialization failure, it runs again, at most 3 more times. A write that breaks a unique or check constraint answers 409 (`application/problem+json`, `code: "conflict"`), and other database errors answer 500. Logs name the SQLSTATE and the constraint, never the query's values.
+- A query still unanswered after 10 s fails, and its connection is closed, so a network that stops answering can't leave every connection in the pool taken. The OS probes a connection quiet for 10 s, and closes it once Postgres stops answering.
 
 ## Run tests
 
@@ -86,7 +87,7 @@ $ npm run test:int
 $ npm run test:cov
 ```
 
-The unit and e2e tests need no Postgres or Redis. The integration tests need Docker running. Their containers publish ports on 127.0.0.1 only and run without Ryuk, Testcontainers' cleanup container: the run stops them, and `docker ps -a --filter label=bookstore-api.int` finds any that a crashed run left.
+The unit and e2e tests need no Postgres or Redis. The integration tests need Docker running, and each test file gets a database of its own, a copy of the one the run migrates. Their containers publish ports on 127.0.0.1 only and run without Ryuk, Testcontainers' cleanup container: the run stops them, and `docker ps -a --filter label=bookstore-api.int` finds any that a crashed run left.
 
 ## Deployment
 

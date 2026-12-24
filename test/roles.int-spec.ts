@@ -45,7 +45,7 @@ async function rolesOfTheirOwn(label: string) {
     appUrl: withLogin(adminUrl, { user: app, password: 'a-test' }),
   };
   await ensureRoles(urls);
-  return { urls, migrator, app };
+  return { urls, migrator, app, database };
 }
 
 /** Runs an npm script in the repo, with these variables added to the environment. */
@@ -76,7 +76,7 @@ describe('The two database roles', () => {
         'DROP TABLE things',
         'CREATE TABLE intruders (id integer)',
       ]) {
-        // Rolled back, so a DROP that wrongly succeeds leaves the table to the other test files.
+        // Rolled back, so a DROP that wrongly succeeds leaves the table to the file's other tests.
         await app.query('BEGIN');
         try {
           expect(sqlStateOf(await rejectionOf(app.query(statement)))).toBe(
@@ -172,6 +172,65 @@ describe('The two database roles', () => {
       admin.query(`ALTER ROLE ${app} CREATEDB`),
     );
     await expect(ensureRoles(urls)).rejects.toThrow(`${app} has CREATEDB`);
+  });
+
+  it("aren't left so that the app's role can create a table or a schema: the script takes back what it was granted", async () => {
+    const { urls, app, database } = await rolesOfTheirOwn('create_check');
+    await withClient(urls.adminUrl, async (admin) => {
+      await admin.query(`GRANT ALL ON SCHEMA public TO ${app}`);
+      await admin.query(`GRANT ALL ON DATABASE ${database} TO ${app}`);
+    });
+    await ensureRoles(urls);
+    await withClient(urls.appUrl, async (client) => {
+      for (const statement of [
+        'CREATE TABLE intruders (id integer)',
+        'CREATE SCHEMA intruders',
+      ]) {
+        expect(sqlStateOf(await rejectionOf(client.query(statement)))).toBe(
+          '42501',
+        );
+      }
+    });
+  });
+
+  it("aren't left so that the app's role can create a table or a schema through another role: the script refuses to go on", async () => {
+    const { urls, app, database } = await rolesOfTheirOwn('inherited_check');
+    const builder = `${app}_builder`;
+    await withClient(urls.adminUrl, async (admin) => {
+      await admin.query(`CREATE ROLE ${builder}`);
+      await admin.query(`GRANT CREATE ON SCHEMA public TO ${builder}`);
+      await admin.query(`GRANT CREATE ON DATABASE ${database} TO ${builder}`);
+      await admin.query(`GRANT ${builder} TO ${app}`);
+    });
+    const refusal = String(await rejectionOf(ensureRoles(urls)));
+    expect(refusal).toContain(`${app} can create tables in schema public`);
+    expect(refusal).toContain(`${app} can create schemas in this database`);
+  });
+
+  it('are left as they were, passwords included, when the script refuses', async () => {
+    const { urls, migrator, app } = await rolesOfTheirOwn('unchanged_check');
+    await withClient(urls.adminUrl, (admin) =>
+      admin.query(`ALTER ROLE ${app} CREATEDB`),
+    );
+    const newPasswords = {
+      ...urls,
+      migrationUrl: withLogin(urls.migrationUrl, {
+        user: migrator,
+        password: 'm-new',
+      }),
+      appUrl: withLogin(urls.appUrl, { user: app, password: 'a-new' }),
+    };
+    await expect(ensureRoles(newPasswords)).rejects.toThrow(
+      `${app} has CREATEDB`,
+    );
+    // The passwords rolesOfTheirOwn() set still log in.
+    for (const url of [urls.migrationUrl, urls.appUrl]) {
+      expect(
+        await rejectionOf(
+          withClient(url, (client) => client.query('SELECT 1')),
+        ),
+      ).toBeUndefined();
+    }
   });
 
   it('see the API boot without creating a table: only npm run db:migrate migrates', async () => {
