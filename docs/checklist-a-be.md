@@ -120,23 +120,23 @@ Kit and toolchain:
 - [ ] Secrets come from a secrets manager everywhere except local development, including webhook signing secrets and provider API keys. `.env` is local only and never committed
 
 ### Database
-- [ ] `@nestjs/drizzle` with `drizzle-orm` pinned to the 0.45 line, and `pg`. Primary connection now; `withReplicas()` arrives in phase 1
-- [ ] Schema conventions:
+- [x] `@nestjs/drizzle` with `drizzle-orm` pinned to the 0.45 line, and `pg`. Primary connection now; `withReplicas()` arrives in phase 1
+- [x] Schema conventions:
   - UUIDv7 primary keys and `timestamptz` timestamps;
   - money as `bigint({ mode: 'number' })` minor units plus a `char(3)` ISO 4217 code, with the number of minor units taken from the currency (never a hard-coded 100);
   - a `version` column on every table admins edit.
-- [ ] Two database roles: one owns the migrations, and the app's role gets only the grants it needs
-- [ ] Migrations:
+- [x] Two database roles: one owns the migrations, and the app's role gets only the grants it needs
+- [x] Migrations:
   - drizzle-kit writes them into `drizzle/`;
   - they run as a separate job before each deploy, never at app boot;
   - each sets `lock_timeout` (for example 5 s);
   - schema changes follow expand → migrate → contract;
   - check how drizzle-kit wraps a migration before writing any `CREATE INDEX CONCURRENTLY`.
-- [ ] Transaction helper that reruns the whole transaction up to 3 times, with jitter, on `40P01` (deadlock) and `40001` (serialization failure)
+- [x] Transaction helper that reruns the whole transaction up to 3 times, with jitter, on `40P01` (deadlock) and `40001` (serialization failure)
 - [ ] Convention: a use case that spans modules passes `tx` to every service it calls, and a service never writes through its injected `db` inside one
-- [ ] Constraint violations mapped, not pre-checked: walk `error.cause` for `23505` (unique) and `23514` (check), and answer 409
+- [x] Constraint violations mapped, not pre-checked: walk `error.cause` for `23505` (unique) and `23514` (check), and answer 409
 - [ ] Idempotency records, refresh tokens and outbox messages live in Postgres, never Redis, so they get the same backups and point-in-time recovery as orders
-- [ ] Testcontainers Postgres and Redis for integration tests and flow proofs
+- [x] Testcontainers Postgres and Redis for integration tests and flow proofs
 
 ### HTTP conventions (`src/common/`)
 - [ ] Route groups under `/v1`, each with its own guards and rate limits: `/v1/store/*` (storefront), `/v1/admin/*` (staff), `/v1/webhooks/*` (payment providers)
@@ -154,7 +154,7 @@ Kit and toolchain:
   - no `'YOUR_APP_KEY'` placeholders (fake keys are sent and refused);
   - health routes in its ignore list.
 - [x] `ConsoleLogger` with `json: true` and `redact` for passwords, tokens and personal data. One `Logger` per class with structured params; never put a secret inside the message text
-- [ ] `@nestjs/terminus` health checks:
+- [x] `@nestjs/terminus` health checks:
   - `/health/live` checks the process only;
   - `/health/ready` checks Postgres and the queue/state Redis, but not the payment provider or Meilisearch;
   - both are `@Public()`, `@SkipThrottle()` and outside `/v1`;
@@ -200,7 +200,7 @@ Kit and toolchain:
 
 **Done when:** every merge deploys to staging.
 
-**Fill in:** Staging URL: \_\_\_\_\_\_ · Observe linked: \_\_\_\_\_\_ · Rate limits (store / admin / webhooks / sign-in / checkout): \_\_\_\_\_\_ · What I caught in the diffs: 1.1, a table re-exported through a second file got past `entry-hides-infra`; compose published its ports on every interface; `reflect-metadata` and `source-map-support` stayed on caret ranges. 1.2, keep-alive connections held the process for up to 65 s after SIGTERM; `PORT = 4000` reached the decorator metadata as `Object`, so `PORT=4100` was refused; `abortOnError: false` changed nothing, under a comment that was wrong; a comment had Nest's shutdown order wrong (`onModuleDestroy` runs before the server closes); the log redaction missed the app's own secrets (`appSecret`, `DATABASE_URL` and their other names); `DATABASE_URL` refused a host with an underscore
+**Fill in:** Staging URL: \_\_\_\_\_\_ · Observe linked: \_\_\_\_\_\_ · Rate limits (store / admin / webhooks / sign-in / checkout): \_\_\_\_\_\_ · What I caught in the diffs: 1.1, a table re-exported through a second file got past `entry-hides-infra`; compose published its ports on every interface; `reflect-metadata` and `source-map-support` stayed on caret ranges. 1.2, keep-alive connections held the process for up to 65 s after SIGTERM; `PORT = 4000` reached the decorator metadata as `Object`, so `PORT=4100` was refused; `abortOnError: false` changed nothing, under a comment that was wrong; a comment had Nest's shutdown order wrong (`onModuleDestroy` runs before the server closes); the log redaction missed the app's own secrets (`appSecret`, `DATABASE_URL` and their other names); `DATABASE_URL` refused a host with an underscore. 1.3, `casing: 'snake_case'` widened to `string` in `forRootAsync`'s factory; Testcontainers published every port, Ryuk's too, on all interfaces; a Node core error fails `instanceof Error` under Jest; `ALTER ROLE … PASSWORD` would have put the password in the server's statement log; a failing shutdown test left a request in flight, which crashed Jest before its teardown and left two containers; the README didn't say `/health/live` also fails in the grace period; `minorUnits()` follows CLDR, not ISO 4217 (IDR, HUF)
 
 - **Before:** "Foundations first: nothing gets built on top until every merge reaches staging by itself." / "Làm nền móng trước: chưa xây gì lên trên cho đến khi mỗi lần merge tự động lên staging."
 - **During:** "One image, two processes: the API serves HTTP, and the worker runs the outbox, queues and scheduled jobs." / "Một image, hai process: API phục vụ HTTP, còn worker chạy outbox, queue và các job định kỳ."
