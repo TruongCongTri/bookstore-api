@@ -1,0 +1,13 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": ".int-spec.ts$",
+  "globalSetup": "<rootDir>/int/global-setup.ts",
+  "globalTeardown": "<rootDir>/int/global-teardown.ts",
+  "setupFiles": ["<rootDir>/int/setup-env.ts"],
+  "testTimeout": 60000,
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  }
+}

@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { validateEnv } from './config/env';
 import { HealthModule } from './health/health.module';
+import { DatabaseModule } from './infra/database/database.module';
 import { ObserveModule, observeOptions } from './observe';
 
 @Module({
@@ -21,6 +22,7 @@ import { ObserveModule, observeOptions } from './observe';
       inject: [ConfigService],
       useFactory: observeOptions,
     }),
+    DatabaseModule,
     HealthModule,
   ],
   controllers: [AppController],
