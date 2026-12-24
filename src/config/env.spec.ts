@@ -34,4 +34,27 @@ describe('The environment check', () => {
     const url = 'postgres://bookstore:bookstore@bookstore_db:5432/bookstore';
     expect(validateEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
   });
+
+  it("defaults REDIS_URL to docker-compose.yml's Valkey, but requires it in production", () => {
+    expect(validateEnv({ DATABASE_URL }).REDIS_URL).toBe(
+      'redis://localhost:6379',
+    );
+    expect(() => validateEnv({ DATABASE_URL, NODE_ENV: 'production' })).toThrow(
+      /\bREDIS_URL\b/,
+    );
+  });
+
+  it('refuses a REDIS_URL that is not a Redis URL, naming REDIS_URL', () => {
+    expect(() =>
+      validateEnv({ DATABASE_URL, REDIS_URL: 'http://localhost:6379' }),
+    ).toThrow(/\bREDIS_URL\b/);
+  });
+
+  it('serves SHUTDOWN_GRACE_MS as a number, and 5000 when it is unset', () => {
+    expect(
+      validateEnv({ DATABASE_URL, SHUTDOWN_GRACE_MS: '1000' })
+        .SHUTDOWN_GRACE_MS,
+    ).toBe(1000);
+    expect(validateEnv({ DATABASE_URL }).SHUTDOWN_GRACE_MS).toBe(5000);
+  });
 });

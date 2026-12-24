@@ -24,13 +24,14 @@ export const REDACTED_LOG_FIELDS = [
   'secret',
   'clientSecret',
   'apiKey',
-  // The app's own secrets: Observe's keys and the database URL, under each name they go by.
+  // The app's own secrets: Observe's keys and the database and Redis URLs, under each name they go by.
   'appKey',
   'appSecret',
   'OBSERVE_APP_KEY',
   'OBSERVE_APP_SECRET',
   'DATABASE_URL',
   'connectionString',
+  'REDIS_URL',
   'email',
   'phone',
   'address',

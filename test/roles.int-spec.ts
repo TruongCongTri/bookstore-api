@@ -8,7 +8,7 @@ import { ensureRoles } from '../drizzle/roles';
 import { AppModule } from '../src/app.module';
 import { validateEnv } from '../src/config/env';
 import type { Database } from '../src/infra/database/database';
-import { MIGRATOR, onDatabase } from './int/containers';
+import { MIGRATOR, onDatabase, withLogin } from './int/containers';
 import { intEnv, rejectionOf, sqlStateOf, withClient } from './int/support';
 import { within } from './support';
 
@@ -27,6 +27,25 @@ async function freshDatabase(label: string) {
   };
   await ensureRoles(urls);
   return urls;
+}
+
+/** A database with two roles of its own, made by the roles script, for a test that spoils them. */
+async function rolesOfTheirOwn(label: string) {
+  const suffix = `${process.pid}_${Date.now()}`;
+  const database = `${label}_${suffix}`;
+  await withClient(intEnv('INT_ADMIN_URL'), (admin) =>
+    admin.query(`CREATE DATABASE ${database}`),
+  );
+  const adminUrl = onDatabase(intEnv('INT_ADMIN_URL'), database);
+  const migrator = `migrator_${suffix}`;
+  const app = `app_${suffix}`;
+  const urls = {
+    adminUrl,
+    migrationUrl: withLogin(adminUrl, { user: migrator, password: 'm-test' }),
+    appUrl: withLogin(adminUrl, { user: app, password: 'a-test' }),
+  };
+  await ensureRoles(urls);
+  return { urls, migrator, app };
 }
 
 /** Runs an npm script in the repo, with these variables added to the environment. */
@@ -135,6 +154,24 @@ describe('The two database roles', () => {
       ),
     );
     expect(rows).toEqual([{ tableowner: MIGRATOR.user }]);
+  });
+
+  it("aren't left so that the app's role can alter the tables: the script refuses to go on", async () => {
+    const { urls, migrator, app } = await rolesOfTheirOwn('member_check');
+    await withClient(urls.adminUrl, (admin) =>
+      admin.query(`GRANT ${migrator} TO ${app}`),
+    );
+    await expect(ensureRoles(urls)).rejects.toThrow(
+      `${app} is a member of ${migrator}`,
+    );
+  });
+
+  it("aren't left with powers only a superuser could take back: the script refuses to go on", async () => {
+    const { urls, app } = await rolesOfTheirOwn('power_check');
+    await withClient(urls.adminUrl, (admin) =>
+      admin.query(`ALTER ROLE ${app} CREATEDB`),
+    );
+    await expect(ensureRoles(urls)).rejects.toThrow(`${app} has CREATEDB`);
   });
 
   it('see the API boot without creating a table: only npm run db:migrate migrates', async () => {

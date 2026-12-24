@@ -30,9 +30,14 @@
 ```bash
 $ npm install
 $ cp .env.example .env
+$ docker compose up -d
+$ npm run db:roles
+$ npm run db:migrate
 ```
 
-The API checks every variable in `.env` at startup, and a missing or malformed one stops it with an error naming the variable.
+The API checks its variables in `.env` at startup, and a missing or malformed one stops it with an error naming the variable.
+
+It connects to Postgres as `DATABASE_URL`'s role, which reads and writes rows but can't create, alter or drop a table. `npm run db:roles` makes that role and the migration role (`MIGRATION_DATABASE_URL`), logged in as `DATABASE_ADMIN_URL`, the compose superuser; run it again to change a password. `npm run db:migrate` applies the migrations in `drizzle/` as the migration role. The API never migrates at boot.
 
 ## Compile and run the project
 
@@ -51,9 +56,19 @@ It listens on `PORT`, 4000 locally (the web's dev server has 3000). To check it:
 
 ```bash
 $ curl -i -H "X-Request-Id: abc" http://localhost:4000/health/live
+$ curl -i http://localhost:4000/health/ready
 ```
 
+`/health/live` says the process is up. `/health/ready` says Postgres and Redis answer, or answers 503 naming the one that doesn't. After `SIGTERM`, `/health/ready` answers 503 for `SHUTDOWN_GRACE_MS` (5 s) while the API goes on serving, so that the load balancer stops sending requests. Then the server closes, the requests in flight finish, and the database pool and the Redis client close last. `/health/live` answers 503 during the grace period too: terminus fails every check once shutdown begins.
+
 Logs are JSON lines, on stdout (errors on stderr), each carrying the request id: the caller's `X-Request-Id` when it's a short token, a new one otherwise. Responses return it in `X-Request-Id`. NestJS Observe stays off until `npx @nestjs/observe link` writes its keys to `.env`.
+
+## Database
+
+- A module's tables live in `src/modules/<module>/infra/tables.ts`, built with the column helpers in `src/infra/database/columns.ts`: UUIDv7 ids that Postgres makes, `timestamptz`, money as a `bigint` count of minor units with a `char(3)` currency (`minorUnits()` in `src/common/money.ts` gives each currency's), and a `version` column on what admins edit. Column names are the keys in snake_case.
+- After a schema change, `npm run db:generate -- --name <what-changed>` writes the migration to `drizzle/`. Commit it with the change.
+- drizzle-kit runs every pending migration in one transaction, so no migration can use `CREATE INDEX CONCURRENTLY`. A migration that waits on a lock fails after 5 s, instead of holding up every query behind it: run it again when the table is quieter.
+- A write goes through `Transactions.run(tx => ...)`. When Postgres stops it on a deadlock or a serialization failure, it runs again, at most 3 more times. A write that breaks a unique or check constraint answers 409 (`application/problem+json`, `code: "conflict"`), and other database errors answer 500. Logs name the SQLSTATE and the constraint, never the query's values.
 
 ## Run tests
 
@@ -64,9 +79,14 @@ $ npm run test
 # e2e tests
 $ npm run test:e2e
 
+# integration tests: Postgres 18 and Valkey 8 in Docker, through Testcontainers
+$ npm run test:int
+
 # test coverage
 $ npm run test:cov
 ```
+
+The unit and e2e tests need no Postgres or Redis. The integration tests need Docker running. Their containers publish ports on 127.0.0.1 only and run without Ryuk, Testcontainers' cleanup container: the run stops them, and `docker ps -a --filter label=bookstore-api.int` finds any that a crashed run left.
 
 ## Deployment
 

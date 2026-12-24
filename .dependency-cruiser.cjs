@@ -48,6 +48,14 @@ module.exports = {
       to: { path: '^src/modules/' },
     },
     {
+      name: 'no-migrations-at-boot',
+      comment:
+        'Migrations run as their own step, npm run db:migrate, as the migration role. Nothing in src/ imports a migrator or drizzle-kit, so neither process can migrate at boot.',
+      severity: 'error',
+      from: { path: '^src/' },
+      to: { path: '^node_modules/(drizzle-kit/|drizzle-orm/migrator|drizzle-orm/[^/]+/migrator)' },
+    },
+    {
       name: 'no-circular',
       comment: 'No import cycles. Between two modules, one should call the other and get answers back as events.',
       severity: 'error',

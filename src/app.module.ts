@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_FILTER } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { DatabaseErrorFilter } from './common/database-error.filter';
 import { validateEnv } from './config/env';
 import { HealthModule } from './health/health.module';
 import { DatabaseModule } from './infra/database/database.module';
+import { RedisModule } from './infra/redis/redis.module';
 import { ObserveModule, observeOptions } from './observe';
 
 @Module({
@@ -23,9 +26,13 @@ import { ObserveModule, observeOptions } from './observe';
       useFactory: observeOptions,
     }),
     DatabaseModule,
+    RedisModule,
     HealthModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_FILTER, useClass: DatabaseErrorFilter },
+  ],
 })
 export class AppModule {}

@@ -10,7 +10,11 @@ describe('The minor units of a currency', () => {
     expect(minorUnits(currency)).toBe(digits);
   });
 
-  it('are refused for a code that is not three letters', () => {
-    expect(() => minorUnits('US')).toThrow(RangeError);
-  });
+  // Intl would format VDN, a typo for VND, with 2 digits: amounts 100 times too large.
+  it.each(['US', 'VDN'])(
+    'are refused for %s, which no currency has',
+    (code) => {
+      expect(() => minorUnits(code)).toThrow(RangeError);
+    },
+  );
 });
