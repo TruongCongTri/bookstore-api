@@ -1,4 +1,6 @@
-import { Controller, Get } from '@nestjs/common';
+import { Catch, Controller, Get, UseFilters } from '@nestjs/common';
+import { BaseExceptionFilter } from '@nestjs/core';
+import { ApiExcludeController } from '@nestjs/swagger';
 import {
   HealthCheck,
   HealthCheckService,
@@ -7,7 +9,19 @@ import {
 import { DatabaseHealthIndicator } from './database.health';
 import { RedisHealthIndicator } from './redis.health';
 
-/** The platform's probes, outside /v1. */
+/**
+ * Nest's own answers to errors. A subclass, as its constructor takes no argument: Nest would warn at every start that
+ * nothing says what to pass to BaseExceptionFilter's. It gets the HTTP adapter through a property instead.
+ */
+@Catch()
+class NestAnswersFilter extends BaseExceptionFilter {}
+
+/**
+ * The platform's probes, outside /v1 and the OpenAPI document. Their errors keep Nest's own answers, not problem
+ * documents: a failing check's 503 carries terminus's report of each dependency.
+ */
+@ApiExcludeController()
+@UseFilters(NestAnswersFilter)
 @Controller('health')
 export class HealthController {
   constructor(

@@ -108,36 +108,36 @@ class TestBooksController {
   }
 }
 
-interface Author {
+interface Series {
   id: number;
-  name: string;
+  title: string;
 }
 
-const AUTHORS: Author[] = Array.from({ length: 30 }, (_, index) => ({
+const SERIES: Series[] = Array.from({ length: 30 }, (_, index) => ({
   id: index + 1,
-  name: `Author ${String(index + 1).padStart(2, '0')}`,
+  title: `Series ${String(index + 1).padStart(2, '0')}`,
 }));
 
-// Another list, whose cursors have the types of test-books' title cursors: a string, then an integer.
-const TEST_AUTHORS = defineList('test-authors', {
-  name: ['string', 'integer'],
+// Another list with a title sort whose key has the same types as test-books' title sort: only the list differs.
+const TEST_SERIES = defineList('test-series', {
+  title: ['string', 'integer'],
 });
 
-class TestAuthorListQueryDto extends PageQueryDto {
+class TestSeriesListQueryDto extends PageQueryDto {
   @IsOptional()
-  @IsIn(TEST_AUTHORS.sorts)
-  sort = 'name' as const;
+  @IsIn(TEST_SERIES.sorts)
+  sort = 'title' as const;
 }
 
-@StoreController('test-authors')
-class TestAuthorsController {
+@StoreController('test-series')
+class TestSeriesController {
   @Get()
-  list(@Query() query: TestAuthorListQueryDto): Page<Author> {
-    const after = TEST_AUTHORS.after(query);
-    const rows = AUTHORS.filter(
-      (author) => after === undefined || author.id > Number(after[1]),
+  list(@Query() query: TestSeriesListQueryDto): Page<Series> {
+    const after = TEST_SERIES.after(query);
+    const rows = SERIES.filter(
+      (series) => after === undefined || series.id > Number(after[1]),
     ).slice(0, query.limit + 1);
-    return TEST_AUTHORS.page(rows, query, (author) => [author.name, author.id]);
+    return TEST_SERIES.page(rows, query, (series) => [series.title, series.id]);
   }
 }
 
@@ -173,7 +173,7 @@ describe('A list', () => {
 
   beforeAll(async () => {
     app = await createTestApp({
-      controllers: [TestBooksController, TestAuthorsController],
+      controllers: [TestBooksController, TestSeriesController],
     });
   });
 
@@ -223,15 +223,15 @@ describe('A list', () => {
   );
 
   it("answers 400 naming cursor for another list's cursor, or one made for another sort", async () => {
-    const authors = pageOf(await list('/v1/store/test-authors'));
+    const series = pageOf(await list('/v1/store/test-series'));
     const newest = pageOf(await books({ sort: 'newest' }));
-    expect(authors.meta.nextCursor).toEqual(expect.any(String));
+    expect(series.meta.nextCursor).toEqual(expect.any(String));
     expect(newest.meta.nextCursor).toEqual(expect.any(String));
     // Each fits the key types of the sort it's sent with: only the list or the sort it names is wrong.
     expect(
       await errorsFor({
         sort: 'title',
-        cursor: String(authors.meta.nextCursor),
+        cursor: String(series.meta.nextCursor),
       }),
     ).toEqual(naming('cursor'));
     expect(
@@ -278,6 +278,23 @@ describe('A list', () => {
     },
   );
 
+  it('ends on a full last page with a null nextCursor', async () => {
+    const first = pageOf(await books({ limit: '30' }));
+    expect(first.data).toHaveLength(30);
+    expect(first.meta.nextCursor).toEqual(expect.any(String));
+    const last = pageOf(
+      await books({ limit: '30', cursor: String(first.meta.nextCursor) }),
+    );
+    expect(last.data).toHaveLength(30);
+    expect(last.meta.nextCursor).toBeNull();
+  });
+
+  it("names limit=abc's broken rule as the type, not the range", async () => {
+    expect(await errorsFor({ limit: 'abc' })).toEqual([
+      { field: 'limit', message: expect.stringContaining('integer') },
+    ]);
+  });
+
   it.each(['0', '1.5', 'abc', '', '-1'])(
     'answers 400 naming limit for limit=%p',
     async (limit) => {
@@ -291,6 +308,12 @@ describe('A list', () => {
 
   it('answers 400 naming a parameter the list does not take', async () => {
     expect(await errorsFor({ page: '2' })).toEqual(naming('page'));
+  });
+
+  it('answers 400 naming filter for a filter parameter without a name, even beside named ones', async () => {
+    expect(await errorsFor({ filter: '1', 'filter[ids]': '2' })).toEqual(
+      expect.arrayContaining(naming('filter')),
+    );
   });
 
   it("filters by filter[ids], a comma-separated list, keeping the list's order", async () => {

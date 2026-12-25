@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   Body,
   ConflictException,
   Controller,
@@ -80,6 +81,13 @@ class ProblemsController {
   @Get('missing')
   missing(): never {
     throw new NotFoundException();
+  }
+
+  @Get('provider-down')
+  providerDown(): never {
+    throw new BadGatewayException('The provider answered kept-out-of-answers', {
+      errorCode: 'provider_unavailable',
+    });
   }
 
   @Get('unique-violation')
@@ -181,6 +189,22 @@ describe('Problem documents', () => {
       code: 'not_found',
       requestId,
     });
+  });
+
+  it('answer a 5xx HttpException with its code but without its message, which goes to the log', async () => {
+    const { result: response, output } = await captureOutput(() =>
+      get('/test/problems/provider-down', 'provider-1'),
+    );
+    expect(response.status).toBe(502);
+    expect(response.headers['content-type']).toMatch(PROBLEM_JSON);
+    expect(response.body).toEqual({
+      type: 'about:blank',
+      title: 'Bad Gateway',
+      status: 502,
+      code: 'provider_unavailable',
+      requestId: 'provider-1',
+    });
+    expect(output).toContain('kept-out-of-answers');
   });
 
   it("answer an unknown path 404 problem+json with the caller's X-Request-Id", async () => {

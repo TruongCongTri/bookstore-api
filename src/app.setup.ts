@@ -1,7 +1,12 @@
-import { ConsoleLogger } from '@nestjs/common';
+import { ConsoleLogger, VersioningType } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { TracerService } from '@nestjs/observe';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
+import { openApiDocument } from './common/openapi';
+import { parseQuery } from './common/query';
+import type { Env } from './config/env';
 
 /**
  * Fields masked in log lines, matched by name at any depth and in any case: passwords, tokens,
@@ -68,6 +73,18 @@ export function configureApp(
     }
     next();
   });
+
+  // A list's filter[name] parameters arrive as one `filter` object (see parseQuery).
+  app.set('query parser', parseQuery);
+  // Only the route groups name a version (src/common/route-groups.ts): their routes are under /v1, and the health
+  // checks keep their paths.
+  app.enableVersioning({ type: VersioningType.URI });
+  // The OpenAPI document, browsable outside production, and built on its first request. After the security headers
+  // and the request id, which the pages get too.
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  if (config.get('NODE_ENV', { infer: true }) !== 'production') {
+    SwaggerModule.setup('docs', app, () => openApiDocument(app));
+  }
 
   // Longer than the load balancer's idle timeout, or it now and then reuses a connection Node has
   // just closed, and answers 502.

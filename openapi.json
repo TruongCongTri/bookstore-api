@@ -1,0 +1,93 @@
+{
+  "openapi": "3.0.0",
+  "paths": {},
+  "info": {
+    "title": "Bookstore API",
+    "description": "The storefront under /v1/store, the staff under /v1/admin, and the payment providers under /v1/webhooks.",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "FieldErrorDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The field, as the request names it: `limit`, `filter[ids]`, `lines[0].quantity`."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong with it, for a person to read."
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
+      "ProblemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always `about:blank`: the status and the code say what went wrong."
+          },
+          "title": {
+            "type": "string",
+            "description": "The status's standard phrase, such as `Not Found`."
+          },
+          "status": {
+            "type": "number",
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What went wrong in this case, for a person to read. Never on a 5xx."
+          },
+          "code": {
+            "type": "string",
+            "description": "What went wrong, for a program: `validation_failed`, `out_of_stock`, or else the status's name in snake case, such as `not_found`."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The request's id, also in the `X-Request-Id` header: the caller's own when it sent one. It finds the request in the logs."
+          },
+          "errors": {
+            "description": "For `validation_failed`: each field that failed, and why.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorDto"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ]
+      },
+      "PageMetaDto": {
+        "type": "object",
+        "properties": {
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "The next page's cursor, or null on the last page."
+          },
+          "limit": {
+            "type": "number",
+            "description": "How many items a page holds at most: the query's `limit`, or 24."
+          }
+        },
+        "required": [
+          "nextCursor",
+          "limit"
+        ]
+      }
+    }
+  }
+}

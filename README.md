@@ -68,8 +68,29 @@ Logs are JSON lines, on stdout (errors on stderr), each carrying the request id:
 - A module's tables live in `src/modules/<module>/infra/tables.ts`, built with the column helpers in `src/infra/database/columns.ts`: UUIDv7 ids that Postgres makes, `timestamptz`, money as a `bigint` count of minor units with a `char(3)` currency (`minorUnits()` in `src/common/money.ts` gives each currency's), and a `version` column on what admins edit. Column names are the keys in snake_case.
 - After a schema change, `npm run db:generate -- --name <what-changed>` writes the migration to `drizzle/`. Commit it with the change.
 - drizzle-kit runs every pending migration in one transaction, so no migration can use `CREATE INDEX CONCURRENTLY`. A migration that waits on a lock fails after 5 s, instead of holding up every query behind it: run it again when the table is quieter.
-- A write goes through `Transactions.run(tx => ...)`. When Postgres stops it on a deadlock or a serialization failure, it runs again, at most 3 more times. A write that breaks a unique or check constraint answers 409 (`application/problem+json`, `code: "conflict"`), and other database errors answer 500. Logs name the SQLSTATE and the constraint, never the query's values.
+- A write goes through `Transactions.run(tx => ...)`. When Postgres stops it on a deadlock or a serialization failure, it runs again, at most 3 more times. A write that breaks a unique or check constraint answers 409 (`code: "conflict"`), and other database errors a generic 500, both as problem documents (see HTTP conventions). Logs name the SQLSTATE and the constraint, never the query's values.
 - A query still unanswered after 10 s fails, and its connection is closed, so a network that stops answering can't leave every connection in the pool taken. The OS probes a connection quiet for 10 s, and closes it once Postgres stops answering.
+
+## HTTP conventions
+
+The contract with the storefront is `openapi.json`, an OpenAPI 3.0 document. `npm run openapi` builds the app, then writes it from the routes and the DTOs, which the `@nestjs/swagger` plugin describes from their types, class-validator rules and comments. Commit it with any change to a route or a DTO. It reads the environment as the API does, so `DATABASE_URL` must be set, but it connects to nothing. Outside production, http://localhost:4000/docs browses the same document and `/docs-json` serves it.
+
+- **Route groups:** `@StoreController('books')` serves `/v1/store/books`, `@AdminController` serves `/v1/admin/...` and `@WebhookController` serves `/v1/webhooks/...` (`src/common/route-groups.ts`). The health checks stay at `/health/*`, outside the groups and the document.
+- **Validation:** each body, query and path parameter typed as a DTO class is checked by that class. A field the DTO doesn't declare is refused, and the values reach the handler converted, as the DTO's class. A parameter typed as a primitive, such as `@Param('id') id: number`, is converted but never checked: `abc` reaches the handler as `NaN`.
+- **Errors:** every error is an RFC 9457 problem document, `application/problem+json`, with `type`, `title`, `status`, `code` and `requestId` (the `X-Request-Id`).
+  - Below 500, a `detail`. For `code: "validation_failed"`, also the failing fields in `errors`, named as the request names them: `limit`, `filter[ids]`, `lines[0].quantity`.
+  - An `HttpException`'s code is its `errorCode`, as in `new ConflictException('…', { errorCode: 'out_of_stock' })`, or else its status's name in snake case, such as `not_found`.
+  - An unexpected error answers a generic 500 and goes to the log with its stack.
+  - The health checks keep terminus's report.
+- **Lists:** a list takes `limit` (1 to 100, 24 by default), `cursor` (the previous page's `meta.nextCursor`), `sort` and `filter[name]`, and answers `{ "data": [...], "meta": { "nextCursor": ..., "limit": ... } }`.
+  - `defineList()` (`src/common/pagination.ts`) names a list's sorts with the types of their keys, and makes and reads its cursors. A cursor is unsigned base64url JSON of the list, the sort and the last row's key, read back strictly: one made by another list or for another sort, or one that isn't a cursor, is a 400 naming `cursor`.
+  - A list's query DTO extends `PageQueryDto`, takes `sort` with `@IsIn(list.sorts)` and `filter` with `@ListFilter(() => XFilterDto)`. `@IdList()` reads `filter[ids]=3,1,2`: at most 100 positive integers.
+  - A parameter, a sort or a filter the list doesn't take is a 400.
+  - Express reads `filter[ids]` as one flat key. `parseQuery` (`src/common/query.ts`) is the one place that reads it.
+- **Admin edits:** `@IfMatchVersion()` gives the version the caller read.
+  - Without `If-Match`, or with `*`, the edit is a 428.
+  - A value that isn't a version of ours in quotes (a weak ETag, say) is a 412, and so is a stale version: throw `StaleVersionException` when the conditional `UPDATE ... WHERE version = ...` changes nothing.
+  - The answer's `ETag` is the new version, `etagOf(version)`, such as `"3"`.
 
 ## Run tests
 
