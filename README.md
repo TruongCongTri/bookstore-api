@@ -111,7 +111,7 @@ $ npm run test:int
 $ npm run test:cov
 ```
 
-The unit and e2e tests need no Postgres or Redis. The integration tests need Docker running, and each test file gets a database of its own, a copy of the one the run migrates. Their containers publish ports on 127.0.0.1 only and run without Ryuk, Testcontainers' cleanup container: the run stops them, and `docker ps -a --filter label=bookstore-api.int` finds any that a crashed run left.
+The unit and e2e tests need no Postgres or Redis. The e2e run starts one Jest worker per five CPU threads, at least one (`maxWorkers` in `test/jest-e2e.json`): the tests that start the whole app with ts-node give each boot 30 s, and with every file running at once they came within a few seconds of it. The integration tests need Docker running, and each test file gets a database of its own, a copy of the one the run migrates. Their containers publish ports on 127.0.0.1 only and run without Ryuk, Testcontainers' cleanup container: the run stops them, and `docker ps -a --filter label=bookstore-api.int` finds any that a crashed run left.
 
 ## Deployment
 
