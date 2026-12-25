@@ -1,7 +1,12 @@
+import { isInt4 } from './integers';
 import type { PageMetaDto } from './page.dto';
 import { ValidationFailedException } from './validation';
 
-/** The types a key's values take: an integer, a text, a UUID, or a timestamp as ISO 8601 text in UTC. */
+/**
+ * The types a key's values take, each as Postgres takes it, so that a cursor written by hand can't reach a query with a
+ * value Postgres refuses: an integer that its `integer` holds, a text without NUL, a UUID, or a timestamp as ISO 8601
+ * text in UTC.
+ */
 export type KeyType = 'integer' | 'string' | 'uuid' | 'timestamp';
 
 /** Where a row sits in a sort: its values of the sort's columns, then of a unique tiebreaker such as the id. */
@@ -71,8 +76,8 @@ function isTimestamp(value: unknown): boolean {
 }
 
 const FITS: Record<KeyType, (value: unknown) => boolean> = {
-  integer: (value) => Number.isSafeInteger(value),
-  string: (value) => typeof value === 'string',
+  integer: isInt4,
+  string: (value) => typeof value === 'string' && !value.includes('\u0000'),
   uuid: (value) => typeof value === 'string' && UUID.test(value),
   timestamp: isTimestamp,
 };

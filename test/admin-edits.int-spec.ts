@@ -1,11 +1,4 @@
-import {
-  Body,
-  NotFoundException,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Res,
-} from '@nestjs/common';
+import { Body, NotFoundException, Param, Patch, Res } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { IsString, Length } from 'class-validator';
@@ -17,6 +10,7 @@ import {
   IfMatchVersion,
   StaleVersionException,
 } from '../src/common/if-match';
+import { UuidParamDto } from '../src/common/params.dto';
 import { AdminController } from '../src/common/route-groups';
 import type { Database } from '../src/infra/database/database';
 import { createTestApp } from './create-test-app';
@@ -36,7 +30,7 @@ class ThingsAdminController {
 
   @Patch(':id')
   async rename(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param() { id }: UuidParamDto,
     @IfMatchVersion() version: number,
     @Body() body: RenameThingDto,
     @Res({ passthrough: true }) response: Response,

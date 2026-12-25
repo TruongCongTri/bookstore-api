@@ -1,10 +1,11 @@
-import { Get } from '@nestjs/common';
+import { Get, Query } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { PageQueryDto } from '../src/common/page.dto';
 import { StoreController } from '../src/common/route-groups';
 import { validateEnv } from '../src/config/env';
 import { createTestApp } from './create-test-app';
@@ -15,6 +16,17 @@ class DocumentedController {
   @Get()
   list(): { data: string[] } {
     return { data: [] };
+  }
+}
+
+@StoreController('test-paged')
+class PagedController {
+  @Get()
+  list(@Query() query: PageQueryDto): {
+    data: string[];
+    meta: { nextCursor: null; limit: number };
+  } {
+    return { data: [], meta: { nextCursor: null, limit: query.limit } };
   }
 }
 
@@ -77,6 +89,44 @@ describe('The OpenAPI document outside production', () => {
           ProblemDto: expect.any(Object),
           FieldErrorDto: expect.any(Object),
           PageMetaDto: expect.any(Object),
+        },
+      },
+    });
+  });
+});
+
+describe("The OpenAPI document's numbers", () => {
+  let app: NestExpressApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp({ controllers: [PagedController] });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("types the problem's status, a page's limit and a list's limit parameter as integers", async () => {
+    const response = await request(app.getHttpServer()).get('/docs-json');
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      paths: {
+        '/v1/store/test-paged': {
+          get: {
+            parameters: expect.arrayContaining([
+              expect.objectContaining({
+                name: 'limit',
+                in: 'query',
+                schema: expect.objectContaining({ type: 'integer' }),
+              }),
+            ]),
+          },
+        },
+      },
+      components: {
+        schemas: {
+          ProblemDto: { properties: { status: { type: 'integer' } } },
+          PageMetaDto: { properties: { limit: { type: 'integer' } } },
         },
       },
     });

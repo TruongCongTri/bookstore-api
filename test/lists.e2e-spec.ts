@@ -181,14 +181,18 @@ describe('A list', () => {
     await app.close();
   });
 
-  const list = (path: string, query: Record<string, string> = {}) =>
+  // A query as an object, or as raw text for a key an object can't hold, such as __proto__.
+  const list = (path: string, query: Record<string, string> | string = {}) =>
     request(app.getHttpServer()).get(path).query(query);
-  const books = (query?: Record<string, string>) =>
+  const books = (query?: Record<string, string> | string) =>
     list('/v1/store/test-books', query);
 
-  /** The errors of the 400 problem that `query` answers. */
-  async function errorsFor(query: Record<string, string>): Promise<unknown> {
-    const response = await books(query);
+  /** The errors of the 400 problem that `query` answers, on test-books unless `path` names another list. */
+  async function errorsFor(
+    query: Record<string, string> | string,
+    path = '/v1/store/test-books',
+  ): Promise<unknown> {
+    const response = await list(path, query);
     expect(response.status).toBe(400);
     expect(response.headers['content-type']).toMatch(
       /^application\/problem\+json/,
@@ -340,6 +344,68 @@ describe('A list', () => {
   ])('answers 400 naming filter[ids] for %s', async (_case, ids) => {
     expect(await errorsFor({ 'filter[ids]': ids })).toEqual(
       naming('filter[ids]'),
+    );
+  });
+
+  it("answers 400 naming filter[ids] for an id above what Postgres's integer holds", async () => {
+    expect(await errorsFor({ 'filter[ids]': '1,2147483648' })).toEqual(
+      naming('filter[ids]'),
+    );
+  });
+
+  it("takes an id as large as Postgres's integer holds in filter[ids]", async () => {
+    const page = pageOf(await books({ 'filter[ids]': '2147483647' }));
+    expect(page.data).toEqual([]);
+  });
+
+  it.each(['0x10', '1e1', ' 10', '+10'])(
+    'answers 400 naming limit for limit=%p, which is not written in digits',
+    async (limit) => {
+      expect(await errorsFor({ limit })).toEqual(naming('limit'));
+    },
+  );
+
+  it.each([
+    ['valueOf', 'valueOf=1'],
+    ['constructor', 'constructor=1'],
+    ['__proto__', '__proto__=1'],
+    ['filter[toString]', 'filter[toString]=1'],
+    ['filter[__proto__]', 'filter[__proto__]=1'],
+  ])(
+    'answers 400 naming %s, a parameter named like a member of Object.prototype',
+    async (field, query) => {
+      expect(await errorsFor(query)).toEqual(naming(field));
+    },
+  );
+
+  it.each(['0x10', '1e1', '+7'])(
+    'answers 400 naming filter[ids] for the id %p, which is not written in digits',
+    async (id) => {
+      expect(await errorsFor({ 'filter[ids]': id })).toEqual(
+        naming('filter[ids]'),
+      );
+    },
+  );
+
+  it('names a parameter named like a member of Object.prototype beside the others that fail', async () => {
+    const errors = await errorsFor('valueOf=1&limit=101');
+    expect(errors).toHaveLength(2);
+    expect(errors).toEqual(
+      expect.arrayContaining([...naming('valueOf'), ...naming('limit')]),
+    );
+  });
+
+  it('names each filter[name] as the query wrote it, on a list without filters', async () => {
+    const errors = await errorsFor(
+      { 'filter[nope]': '1', 'filter[ids]': '2' },
+      '/v1/store/test-series',
+    );
+    expect(errors).toHaveLength(2);
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        ...naming('filter[nope]'),
+        ...naming('filter[ids]'),
+      ]),
     );
   });
 });

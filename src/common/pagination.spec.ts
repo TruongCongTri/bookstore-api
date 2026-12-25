@@ -76,4 +76,36 @@ describe("A list's cursors", () => {
       });
     },
   );
+
+  // By hand, as the format writes one: no list would make these, so none can be made through a list.
+  const titleCursor = (key: unknown[]): string =>
+    Buffer.from(
+      JSON.stringify({ v: 1, l: 'books', s: 'title', k: key }),
+    ).toString('base64url');
+
+  it.each<[string, unknown[]]>([
+    ["an integer above what Postgres's integer holds", ['Book', 2_147_483_648]],
+    ['an integer below it', ['Book', -2_147_483_649]],
+    ["a text with a NUL, which Postgres's text can't hold", ['Bo\u0000ok', 1]],
+  ])(
+    'answer 400 naming cursor for a key Postgres would refuse: %s',
+    (_case, key) => {
+      const error = errorOf(() =>
+        books.after({ cursor: titleCursor(key), sort: 'title' }),
+      );
+      expect(error).toBeInstanceOf(ValidationFailedException);
+      expect(error).toMatchObject({
+        errors: [{ field: 'cursor', message: expect.any(String) }],
+      });
+    },
+  );
+
+  it("take a key at the edge of what Postgres's integer holds", () => {
+    expect(
+      books.after({
+        cursor: titleCursor(['Book', 2_147_483_647]),
+        sort: 'title',
+      }),
+    ).toEqual(['Book', 2_147_483_647]);
+  });
 });

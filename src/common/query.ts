@@ -7,10 +7,12 @@ import {
   IsInt,
   IsObject,
   IsOptional,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { parse } from 'node:querystring';
+import { INT4_MAX, integerFrom } from './integers';
 
 /** `filter[name]`: one of a list's filters. */
 const FILTER_KEY = /^filter\[([^[\]]+)\]$/;
@@ -66,25 +68,20 @@ export function ListFilter(type: () => Class<object>): PropertyDecorator {
 /** As the contract caps a list of ids. */
 const MAX_IDS = 100;
 
-/** An id from a list's text: a positive integer in digits only, or NaN, which the rules refuse. */
-function idOf(text: string): number {
-  const id = /^\d+$/.test(text) ? Number(text) : Number.NaN;
-  return Number.isSafeInteger(id) ? id : Number.NaN;
-}
-
 /**
  * A filter that takes a comma-separated list of ids, such as `filter[ids]=3,1,2`, read as [3, 1, 2]: from 1 to 100
- * positive integers.
+ * positive integers that Postgres's `integer` holds.
  */
 export function IdList(): PropertyDecorator {
   return applyDecorators(
     Transform(({ value }: { value: unknown }) =>
-      typeof value === 'string' ? value.split(',').map(idOf) : value,
+      typeof value === 'string' ? value.split(',').map(integerFrom) : value,
     ),
     IsArray(),
     ArrayMinSize(1),
     ArrayMaxSize(MAX_IDS),
     IsInt({ each: true }),
     Min(1, { each: true }),
+    Max(INT4_MAX, { each: true }),
   );
 }

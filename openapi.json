@@ -31,6 +31,10 @@
       "ProblemDto": {
         "type": "object",
         "properties": {
+          "status": {
+            "type": "integer",
+            "description": "The HTTP status."
+          },
           "type": {
             "type": "string",
             "description": "Always `about:blank`: the status and the code say what went wrong."
@@ -38,10 +42,6 @@
           "title": {
             "type": "string",
             "description": "The status's standard phrase, such as `Not Found`."
-          },
-          "status": {
-            "type": "number",
-            "description": "The HTTP status."
           },
           "detail": {
             "type": "string",
@@ -64,28 +64,28 @@
           }
         },
         "required": [
+          "status",
           "type",
           "title",
-          "status",
           "code"
         ]
       },
       "PageMetaDto": {
         "type": "object",
         "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "How many items a page holds at most: the query's `limit`, or 24."
+          },
           "nextCursor": {
             "type": "string",
             "nullable": true,
             "description": "The next page's cursor, or null on the last page."
-          },
-          "limit": {
-            "type": "number",
-            "description": "How many items a page holds at most: the query's `limit`, or 24."
           }
         },
         "required": [
-          "nextCursor",
-          "limit"
+          "limit",
+          "nextCursor"
         ]
       }
     }

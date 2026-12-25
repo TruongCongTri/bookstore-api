@@ -1,4 +1,5 @@
-import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
@@ -7,6 +8,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { integerFrom } from './integers';
 
 /**
  * What every list's query takes. A list's own query DTO extends it with `sort`, `@IsIn` the sorts its `defineList`
@@ -14,8 +16,9 @@ import {
  */
 export class PageQueryDto {
   /** How many items the page holds, from 1 to 100. */
+  @ApiPropertyOptional({ type: 'integer' })
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }: { value: unknown }) => integerFrom(value))
   @IsInt()
   @Min(1)
   @Max(100)
@@ -34,5 +37,6 @@ export class PageMetaDto {
   nextCursor: string | null;
 
   /** How many items a page holds at most: the query's `limit`, or 24. */
+  @ApiProperty({ type: 'integer' })
   limit: number;
 }

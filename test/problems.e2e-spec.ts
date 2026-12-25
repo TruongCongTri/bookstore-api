@@ -100,6 +100,12 @@ class ProblemsController {
     throw queryError('22P02');
   }
 
+  // A body that isn't a DTO, as a webhook's may be: nothing checks its fields.
+  @Post('raw')
+  raw(@Body() body: Record<string, unknown>): { keys: string[] } {
+    return { keys: Object.keys(body) };
+  }
+
   @Post('orders')
   order(@Body() body: OrderDto): { order: boolean; lines: boolean } {
     return {
@@ -296,6 +302,27 @@ describe('Problem documents', () => {
     expect(new Set(fieldsOf(response.body))).toEqual(
       new Set(['coupon', 'lines[0].price']),
     );
+  });
+
+  it('answer 400 naming each field named like a member of Object.prototype, at any depth', async () => {
+    const response = await order(
+      '{"lines":[{"bookId":1,"quantity":1,"toString":"x"}],"valueOf":1,"__proto__":{"admin":true}}',
+    );
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({ code: 'validation_failed' });
+    expect(fieldsOf(response.body)).toHaveLength(3);
+    expect(new Set(fieldsOf(response.body))).toEqual(
+      new Set(['lines[0].toString', 'valueOf', '__proto__']),
+    );
+  });
+
+  it('leave a body that is not a DTO as it came, whatever its fields are named', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/test/problems/raw')
+      .set('Content-Type', 'application/json')
+      .send('{"valueOf":1,"constructor":2}');
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({ keys: ['valueOf', 'constructor'] });
   });
 
   it('hand the handler its DTO, converted', async () => {

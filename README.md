@@ -73,19 +73,22 @@ Logs are JSON lines, on stdout (errors on stderr), each carrying the request id:
 
 ## HTTP conventions
 
-The contract with the storefront is `openapi.json`, an OpenAPI 3.0 document. `npm run openapi` builds the app, then writes it from the routes and the DTOs, which the `@nestjs/swagger` plugin describes from their types, class-validator rules and comments. Commit it with any change to a route or a DTO. It reads the environment as the API does, so `DATABASE_URL` must be set, but it connects to nothing. Outside production, http://localhost:4000/docs browses the same document and `/docs-json` serves it.
+The contract with the storefront is `openapi.json`, an OpenAPI 3.0 document. `npm run openapi` builds the app, then writes it from the routes and the DTOs, which the `@nestjs/swagger` plugin describes from their types, class-validator rules and comments. The plugin calls every `number` a number, so an integer field also takes `@ApiProperty({ type: 'integer' })`. Commit it with any change to a route or a DTO. It reads the environment as the API does, so `DATABASE_URL` must be set, but it connects to nothing. Outside production, http://localhost:4000/docs browses the same document and `/docs-json` serves it.
 
 - **Route groups:** `@StoreController('books')` serves `/v1/store/books`, `@AdminController` serves `/v1/admin/...` and `@WebhookController` serves `/v1/webhooks/...` (`src/common/route-groups.ts`). The health checks stay at `/health/*`, outside the groups and the document.
-- **Validation:** each body, query and path parameter typed as a DTO class is checked by that class. A field the DTO doesn't declare is refused, and the values reach the handler converted, as the DTO's class. A parameter typed as a primitive, such as `@Param('id') id: number`, is converted but never checked: `abc` reaches the handler as `NaN`.
+- **Validation:** each body, query and path parameter typed as a DTO class is checked by that class, and its values reach the handler converted, as the DTO's class.
+  - A field the DTO doesn't declare is refused, and so is one named like a member of `Object.prototype` (`valueOf`, `__proto__`), which class-transformer would otherwise drop without a word. A body that isn't a DTO, as a webhook's may be, is left as it came.
+  - A parameter typed as a primitive, such as `@Param('id') id: number`, is converted but never checked: `abc` reaches the handler as `NaN`. So a route takes its path parameters as a DTO: `@Param() { id }: IdParamDto` for a public id, a positive integer that Postgres's `integer` holds, or `UuidParamDto` (`src/common/params.dto.ts`).
+  - An integer in a query or a path is read only when it's written in digits, after a minus at most (`integerFrom`, `src/common/integers.ts`): `0x10`, `1e1` or ` 10` is a 400.
 - **Errors:** every error is an RFC 9457 problem document, `application/problem+json`, with `type`, `title`, `status`, `code` and `requestId` (the `X-Request-Id`).
   - Below 500, a `detail`. For `code: "validation_failed"`, also the failing fields in `errors`, named as the request names them: `limit`, `filter[ids]`, `lines[0].quantity`.
   - An `HttpException`'s code is its `errorCode`, as in `new ConflictException('…', { errorCode: 'out_of_stock' })`, or else its status's name in snake case, such as `not_found`.
   - An unexpected error answers a generic 500 and goes to the log with its stack.
   - The health checks keep terminus's report.
 - **Lists:** a list takes `limit` (1 to 100, 24 by default), `cursor` (the previous page's `meta.nextCursor`), `sort` and `filter[name]`, and answers `{ "data": [...], "meta": { "nextCursor": ..., "limit": ... } }`.
-  - `defineList()` (`src/common/pagination.ts`) names a list's sorts with the types of their keys, and makes and reads its cursors. A cursor is unsigned base64url JSON of the list, the sort and the last row's key, read back strictly: one made by another list or for another sort, or one that isn't a cursor, is a 400 naming `cursor`.
-  - A list's query DTO extends `PageQueryDto`, takes `sort` with `@IsIn(list.sorts)` and `filter` with `@ListFilter(() => XFilterDto)`. `@IdList()` reads `filter[ids]=3,1,2`: at most 100 positive integers.
-  - A parameter, a sort or a filter the list doesn't take is a 400.
+  - `defineList()` (`src/common/pagination.ts`) names a list's sorts with the types of their keys, and makes and reads its cursors. A cursor is unsigned base64url JSON of the list, the sort and the last row's key, read back strictly: one made by another list or for another sort, or one that isn't a cursor, is a 400 naming `cursor`. So is one whose key holds a value Postgres would refuse: an integer beyond its `integer`, or a text with NUL.
+  - A list's query DTO extends `PageQueryDto`, takes `sort` with `@IsIn(list.sorts)` and `filter` with `@ListFilter(() => XFilterDto)`. `@IdList()` reads `filter[ids]=3,1,2`: at most 100 positive integers that Postgres's `integer` holds.
+  - A parameter, a sort or a filter the list doesn't take is a 400 naming it as the query wrote it, such as `filter[nope]`, on a list without filters too.
   - Express reads `filter[ids]` as one flat key. `parseQuery` (`src/common/query.ts`) is the one place that reads it.
 - **Admin edits:** `@IfMatchVersion()` gives the version the caller read.
   - Without `If-Match`, or with `*`, the edit is a 428.

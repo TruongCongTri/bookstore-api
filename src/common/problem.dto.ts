@@ -1,3 +1,5 @@
+import { ApiProperty } from '@nestjs/swagger';
+
 /** A field that failed validation. */
 export class FieldErrorDto {
   /** The field, as the request names it: `limit`, `filter[ids]`, `lines[0].quantity`. */
@@ -19,6 +21,7 @@ export class ProblemDto {
   title: string;
 
   /** The HTTP status. */
+  @ApiProperty({ type: 'integer' })
   status: number;
 
   /** What went wrong in this case, for a person to read. Never on a 5xx. */
